@@ -699,14 +699,14 @@ struct EqualizerBars: View {
         Group {
             if levels.bars.isEmpty {
                 // No live audio yet (or no permission): an idle wiggle so it still reads as "playing".
-                TimelineView(.periodic(from: .now, by: 0.12)) { context in
+                // Stepped at 12 fps with no tweening: a linear animation between ticks keeps
+                // the window redrawing at the display's full refresh rate the whole time.
+                TimelineView(.periodic(from: .now, by: 1.0 / 12)) { context in
                     let t = context.date.timeIntervalSinceReferenceDate
                     bars((0..<Spectrum.bands.count).map { 0.5 + 0.5 * sin(t * (5 + Double($0) * 1.7) + Double($0) * 1.3) })
-                        .animation(.linear(duration: 0.12), value: t)
                 }
             } else {
                 bars(levels.bars.map(Double.init))
-                    .animation(.linear(duration: 0.05), value: levels.bars)
             }
         }
         .frame(height: 16)

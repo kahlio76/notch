@@ -26,6 +26,17 @@ final class AudioTap {
     private var pending: [Float] = []
     private var sampleRate = 48_000.0
     private var heardSignal = false
+    private var lastPublish: UInt64 = 0
+    private var published: [Float] = []
+
+    /// The bars only need to look alive, so redraw them about 20 times a second rather than on
+    /// every block (around 47 a second), and skip frames where nothing visibly moved.
+    private static let publishInterval: UInt64 = 50_000_000
+    private static let minChange: Float = 0.02
+
+    // Main thread only. The tap runs only while Spotify plays and someone can see the screen.
+    private var playing = false
+    private var screenAwake = true
 
     init(store: NotchStore) {
         self.store = store
@@ -33,8 +44,23 @@ final class AudioTap {
         store.$isPlaying
             .removeDuplicates()
             .receive(on: DispatchQueue.main)
-            .sink { [weak self] playing in playing ? self?.start() : self?.stop() }
+            .sink { [weak self] playing in
+                self?.playing = playing
+                self?.update()
+            }
             .store(in: &subscriptions)
+        // Analysing audio nobody can see is wasted battery, so pause while the display sleeps or the Mac is locked.
+        let workspace = NSWorkspace.shared.notificationCenter
+        for (name, awake) in [(NSWorkspace.screensDidSleepNotification, false), (NSWorkspace.sessionDidResignActiveNotification, false),
+                              (NSWorkspace.screensDidWakeNotification, true), (NSWorkspace.sessionDidBecomeActiveNotification, true)] {
+            workspace.publisher(for: name)
+                .receive(on: DispatchQueue.main)
+                .sink { [weak self] _ in
+                    self?.screenAwake = awake
+                    self?.update()
+                }
+                .store(in: &subscriptions)
+        }
         // The tap's clock comes from the output device, so follow it when headphones come and go.
         var address = AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyDefaultOutputDevice,
                                                  mScope: kAudioObjectPropertyScopeGlobal,
@@ -44,6 +70,10 @@ final class AudioTap {
             self.stop()
             self.start()
         }
+    }
+
+    private func update() {
+        playing && screenAwake ? start() : stop()
     }
 
     private func start() {
@@ -87,6 +117,8 @@ final class AudioTap {
             self.meter = BandMeter(count: Spectrum.bands.count)
             self.pending.removeAll(keepingCapacity: true)
             self.heardSignal = false
+            self.lastPublish = 0
+            self.published = []
         }
         let status = AudioDeviceCreateIOProcIDWithBlock(&procID, deviceID, queue) { [weak self] _, input, _, _, _ in
             self?.receive(input)
@@ -134,6 +166,12 @@ final class AudioTap {
             // Without the audio-capture permission the tap delivers silence, so keep the wiggle until real sound shows up.
             if !heardSignal, decibels.max() ?? -120 > -70 { heardSignal = true }
             guard heardSignal else { continue }
+            let now = DispatchTime.now().uptimeNanoseconds
+            guard now - lastPublish >= Self.publishInterval else { continue }
+            if published.count == levels.count,
+               zip(published, levels).allSatisfy({ abs($0 - $1) < Self.minChange }) { continue }
+            lastPublish = now
+            published = levels
             DispatchQueue.main.async {
                 guard self.procID != nil else { return }
                 AudioLevels.shared.bars = levels

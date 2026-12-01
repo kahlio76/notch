@@ -17,11 +17,16 @@ final class NotificationService {
     private static let path = NSHomeDirectory() + "/Library/Group Containers/group.com.apple.usernoted/db2/db"
     /// Anything older was delivered while the Mac slept or before launch, and is old news.
     private static let freshness: TimeInterval = 30
+    /// Without a log watcher (no access yet, or the log was swapped) poll every second.
+    /// Once the watcher is up it catches new rows, so the timer is only a slow safety net.
+    private static let pollInterval: TimeInterval = 1
+    private static let watchedPollInterval: TimeInterval = 15
+    private var polling = NotificationService.pollInterval
 
     init(store: NotchStore) {
         self.store = store
         let timer = DispatchSource.makeTimerSource(queue: queue)
-        timer.schedule(deadline: .now(), repeating: 1, leeway: .milliseconds(200))
+        timer.schedule(deadline: .now(), repeating: Self.pollInterval, leeway: .milliseconds(200))
         timer.setEventHandler { [weak self] in self?.check() }
         timer.resume()
         self.timer = timer
@@ -39,12 +44,20 @@ final class NotificationService {
             if let events = source?.data, !events.isDisjoint(with: [.delete, .rename]) {
                 source?.cancel()
                 self.watcher = nil
+                self.setPolling(Self.pollInterval)
             }
             self.check()
         }
         source.setCancelHandler { close(fd) }
         source.resume()
         watcher = source
+        setPolling(Self.watchedPollInterval)
+    }
+
+    private func setPolling(_ interval: TimeInterval) {
+        guard interval != polling else { return }
+        polling = interval
+        timer?.schedule(deadline: .now() + interval, repeating: interval, leeway: .milliseconds(interval > 1 ? 2000 : 200))
     }
 
     private func check() {
