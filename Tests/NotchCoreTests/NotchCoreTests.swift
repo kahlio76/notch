@@ -36,6 +36,17 @@ final class NotchCoreTests: XCTestCase {
         XCTAssertFalse(event("AskUserQuestion", "{}").isApprovableFromNotch)
         XCTAssertFalse(event("ExitPlanMode", "{}").isApprovableFromNotch)
         XCTAssertTrue(event("Bash", "{}").isApprovableFromNotch)
+        XCTAssertFalse(event("mcp__computer-use__request_full_control", "{}").isApprovableFromNotch)
+        XCTAssertFalse(event("mcp__computer-use__request_access", "{}").isApprovableFromNotch)
+        XCTAssertTrue(event("mcp__computer-use__app_click", "{}").isApprovableFromNotch)
+    }
+
+    func testActivity() {
+        XCTAssertEqual(event("Bash", #"{"command":"ls","description":"List files"}"#).activity, "List files")
+        XCTAssertEqual(event("Bash", #"{"command":"ls"}"#).activity, "Running ls")
+        XCTAssertEqual(event("Edit", #"{"file_path":"/a/proj/src/x.swift"}"#).activity, "Editing x.swift")
+        XCTAssertEqual(event("mcp__purdue__dining_menu", "{}").activity, "purdue: dining menu")
+        XCTAssertEqual(event("mcp__83947818-2db1-4e03-9faa-fff204e64fd1__create_task", "{}").activity, "create task")
     }
 
     func testParsesQuestions() {

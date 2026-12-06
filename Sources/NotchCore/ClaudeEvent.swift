@@ -23,7 +23,43 @@ public struct ClaudeEvent {
     /// False for tools whose prompt carries more than a yes or no: a plain Allow
     /// would answer a question with nothing, or wave through an unread plan.
     public var isApprovableFromNotch: Bool {
-        !["AskUserQuestion", "ExitPlanMode"].contains(toolName ?? "")
+        let tool = toolName ?? ""
+        if ["AskUserQuestion", "ExitPlanMode"].contains(tool) { return false }
+        // Access requests (computer use, the browser) are granted in the Claude app's own
+        // dialog, so an Allow from the notch can't answer them and the card would hang.
+        if tool.hasPrefix("mcp__"), tool.hasSuffix("request_access") || tool.hasSuffix("request_full_control") {
+            return false
+        }
+        return true
+    }
+
+    /// A short line for what Claude is doing with this tool, e.g. "Editing Views.swift".
+    public var activity: String {
+        let tool = toolName ?? ""
+        let file = ((toolInput["file_path"] ?? toolInput["notebook_path"]) as? String)
+            .map { ($0 as NSString).lastPathComponent } ?? ""
+        switch tool {
+        case "Bash":
+            if let description = toolInput["description"] as? String, !description.isEmpty { return description }
+            return "Running \(toolInput["command"] as? String ?? "a command")"
+        case "Edit", "MultiEdit", "NotebookEdit": return "Editing \(file)"
+        case "Write": return "Writing \(file)"
+        case "Read": return "Reading \(file)"
+        case "Grep", "Glob": return "Searching for \(toolInput["pattern"] as? String ?? "files")"
+        case "WebFetch": return "Reading \(URL(string: toolInput["url"] as? String ?? "")?.host ?? "a web page")"
+        case "WebSearch": return "Searching the web for \(toolInput["query"] as? String ?? "")"
+        case "Agent", "Task": return "Subagent: \(toolInput["description"] as? String ?? "working")"
+        case "Skill": return "Using \(toolInput["skill"] as? String ?? "a skill")"
+        case "AskUserQuestion": return "Asking you a question"
+        default:
+            guard tool.hasPrefix("mcp__") else { return tool.isEmpty ? "Working" : tool }
+            // mcp__server__tool_name → "server: tool name"; long uuid-like server names are dropped.
+            let parts = tool.dropFirst(5).components(separatedBy: "__")
+            let name = (parts.last ?? tool).replacingOccurrences(of: "_", with: " ")
+            let server = parts.count > 1 ? parts[0] : ""
+            guard !server.isEmpty, server.count <= 20 else { return name }
+            return server.replacingOccurrences(of: "_", with: " ") + ": " + name
+        }
     }
 
     /// Claude's multiple-choice questions, when this is an AskUserQuestion the notch can show.

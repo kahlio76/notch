@@ -22,6 +22,8 @@ enum Snapshot {
             store.lyrics = [LyricLine(time: 0, text: "Blue on blue, the harbor hums"), LyricLine(time: 999, text: "Low tide, low tide, here it comes")]
             store.positionAnchor = (1, Date())
             store.weather = WeatherNow(city: "Cupertino", temperature: 60, high: 61, low: 55, symbol: "cloud.rain.fill", label: "Rain")
+            store.sessions["s"] = ClaudeSession(project: "notch", startedAt: Date(), activity: "Editing Views.swift")
+            store.grok = GrokStatus(running: true, working: false, line: "Idle")
             return store
         }
         var cases: [(String, NotchStore)] = []

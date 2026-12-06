@@ -3,7 +3,7 @@ import json, os, shutil, sys
 
 SETTINGS = os.path.expanduser("~/.claude/settings.json")
 COMMAND = os.path.expanduser("~/.notch/bin/notch-hook")
-EVENTS = ["SessionStart", "UserPromptSubmit", "PostToolUse", "Stop", "SessionEnd", "PermissionRequest"]
+EVENTS = ["SessionStart", "UserPromptSubmit", "PreToolUse", "PostToolUse", "Stop", "SessionEnd", "PermissionRequest"]
 
 def ours(group):
     return any(h.get("command") == COMMAND for h in group.get("hooks", []))
@@ -16,7 +16,7 @@ for event in EVENTS:
     if sys.argv[1] == "install":
         hook = {"type": "command", "command": COMMAND}
         group = {"hooks": [hook]}
-        if event in ("PostToolUse", "PermissionRequest"):
+        if event in ("PreToolUse", "PostToolUse", "PermissionRequest"):
             group["matcher"] = "*"
         if event == "PermissionRequest":
             hook["timeout"] = 120  # notch-hook gives up at 110 s and defers to Claude's prompt.

@@ -37,10 +37,19 @@ struct ApprovalRequest: Identifiable {
     let project: String
     /// Set when Claude is asking multiple-choice questions rather than for permission.
     var questions: [ClaudeQuestion] = []
+    /// Which tool is asking, so the card can be dropped once that tool runs.
+    var tool = ""
     let respond: (Bool) -> Void
     var answer: ([String: String]) -> Void = { _ in }
     /// Hands the prompt back to Claude's own window.
     let cancel: () -> Void
+}
+
+/// What Grok Bot is up to, read from its local transcript.
+struct GrokStatus: Equatable {
+    var running = false
+    var working = false
+    var line = ""
 }
 
 struct DoneBanner: Equatable {
@@ -54,6 +63,8 @@ struct ClaudeSession {
     var startedAt: Date?
     var files: Set<String> = []
     var lastEvent = Date()
+    /// What it's doing right now, e.g. "Editing Views.swift".
+    var activity: String?
     var working: Bool { startedAt != nil }
 }
 
@@ -86,6 +97,9 @@ final class NotchStore: ObservableObject {
     var positionAnchor: (position: Double, at: Date) = (0, Date())
 
     @Published var weather: WeatherNow?
+    @Published var grok = GrokStatus()
+    /// Set by the dismiss button, so the panel doesn't reopen until the mouse leaves the notch.
+    var hoverSuppressed = false
 
     @Published var requests: [ApprovalRequest] = []
     @Published var done: DoneBanner?
@@ -98,6 +112,24 @@ final class NotchStore: ObservableObject {
     private var doneTimer: Timer?
 
     var claudeWorking: Bool { sessions.values.contains { $0.working } }
+
+    /// The session to show in the panel: the most recently active working one, else the latest.
+    var currentSession: ClaudeSession? {
+        sessions.values.max { ($0.working ? 1 : 0, $0.lastEvent) < ($1.working ? 1 : 0, $1.lastEvent) }
+    }
+
+    /// Folds the panel back up. Pending permission requests are left alone.
+    func dismissPanel() {
+        switch surface {
+        case .alert: dismissAlert()
+        case .done: doneTimer?.invalidate(); done = nil
+        default: break
+        }
+        hoverSuppressed = hovering || hoverSuppressed
+        hovering = false
+        nudged = false
+        activeSlider = nil
+    }
     var position: Double {
         positionAnchor.position + (isPlaying ? Date().timeIntervalSince(positionAnchor.at) : 0)
     }
@@ -195,13 +227,25 @@ final class NotchStore: ObservableObject {
         case "UserPromptSubmit":
             session.startedAt = Date()
             session.files = []
+            session.activity = "Thinking"
             sessions[event.sessionID] = session
             cancelRequests(for: event.sessionID)
+        case "PreToolUse":
+            if session.startedAt == nil { session.startedAt = Date() }
+            session.activity = event.activity
+            sessions[event.sessionID] = session
         case "PostToolUse":
             // Covers sessions that started before the app did.
             if session.startedAt == nil { session.startedAt = Date() }
             if let file = event.changedFile { session.files.insert(file) }
+            session.activity = "Thinking"
             sessions[event.sessionID] = session
+            // The tool ran, so its prompt was answered somewhere else (the Claude app or terminal).
+            for request in requests where request.sessionID == event.sessionID
+                && request.tool == (event.toolName ?? "") && request.summary == event.summary {
+                request.cancel()
+                remove(requestID: request.id)
+            }
         case "Stop":
             if let started = session.startedAt {
                 let count = session.files.count
@@ -210,6 +254,7 @@ final class NotchStore: ObservableObject {
                                       detail: files, project: session.project))
             }
             session.startedAt = nil
+            session.activity = nil
             sessions[event.sessionID] = session
             cancelRequests(for: event.sessionID)
         case "SessionEnd":
@@ -224,6 +269,7 @@ final class NotchStore: ObservableObject {
     func expireQuietSessions() {
         for (id, session) in sessions where session.working && Date().timeIntervalSince(session.lastEvent) > 900 {
             sessions[id]?.startedAt = nil
+            sessions[id]?.activity = nil
         }
     }
 

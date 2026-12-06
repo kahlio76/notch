@@ -197,6 +197,15 @@ struct TopRow: View {
             Spacer(minLength: store.notchWidth + 8)
             HStack(spacing: 10) {
                 ForEach(store.pinnedApps, id: \.self) { AppButton(bundleID: $0) }
+                if store.surface != .request {
+                    Button { store.dismissPanel() } label: {
+                        Image(systemName: "xmark").font(.system(size: 8.5, weight: .bold)).foregroundStyle(matte.secondary)
+                            .frame(width: 18, height: 18).background(Circle().fill(matte.card))
+                            .contentShape(Circle())
+                    }
+                    .buttonStyle(.plain)
+                    .help("Close")
+                }
             }
         }
     }
@@ -274,7 +283,7 @@ struct WidgetsView: View {
             }
             HStack(spacing: 8) {
                 MusicCard(store: store)
-                WeatherCard(weather: store.weather)
+                AgentsCard(store: store)
             }
             .frame(height: 104)
             .padding(.top, 8)
@@ -371,34 +380,86 @@ struct MusicCard: View {
     }
 }
 
-struct WeatherCard: View {
-    let weather: WeatherNow?
+/// What Claude Code and Grok Bot are doing, one row each.
+struct AgentsCard: View {
+    @ObservedObject var store: NotchStore
+    @Environment(\.colorScheme) private var scheme
+
+    var body: some View {
+        let session = store.currentSession
+        let claudeWorking = session?.working ?? false
+        let claudeLine: String = {
+            guard let session else { return "Idle" }
+            guard session.working else { return "Idle" }
+            return session.activity ?? "Working"
+        }()
+        Card {
+            VStack(alignment: .leading, spacing: 0) {
+                AgentRow(icon: AgentIcon.claude, name: "Claude Code",
+                         detail: claudeWorking ? session?.project ?? "" : "",
+                         line: claudeLine, working: claudeWorking)
+                Spacer(minLength: 0)
+                Divider().opacity(0.4)
+                Spacer(minLength: 0)
+                AgentRow(icon: AgentIcon.grok, name: "Grok Bot", detail: "",
+                         line: store.grok.line, working: store.grok.working)
+            }
+        }
+    }
+}
+
+enum AgentIcon {
+    static let claude = icon(["com.anthropic.claudefordesktop"])
+    static let grok = icon([GrokService.bundleID])
+
+    private static func icon(_ ids: [String]) -> NSImage? {
+        for id in ids {
+            if let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: id) {
+                return NSWorkspace.shared.icon(forFile: url.path)
+            }
+        }
+        return nil
+    }
+}
+
+struct AgentRow: View {
+    let icon: NSImage?
+    let name: String
+    let detail: String
+    let line: String
+    let working: Bool
     @Environment(\.colorScheme) private var scheme
 
     var body: some View {
         let matte = Matte(scheme: scheme)
-        Card {
-            if let weather {
-                HStack(alignment: .top) {
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text("\(weather.temperature)°").font(.system(size: 30, weight: .light)).foregroundStyle(matte.primary)
-                        Text(weather.city).font(.system(size: 12)).foregroundStyle(matte.secondary)
-                        Spacer(minLength: 0)
-                        Text("H \(weather.high)°  L \(weather.low)°").font(.system(size: 11)).foregroundStyle(matte.secondary)
+        HStack(spacing: 9) {
+            Group {
+                if let icon {
+                    Image(nsImage: icon).resizable().interpolation(.high)
+                } else {
+                    Image(systemName: "sparkle").foregroundStyle(matte.secondary)
+                }
+            }
+            .frame(width: 22, height: 22)
+            .opacity(working ? 1 : 0.55)
+            VStack(alignment: .leading, spacing: 1) {
+                HStack(spacing: 5) {
+                    Text(name).font(.system(size: 11.5, weight: .semibold)).foregroundStyle(matte.primary)
+                    if !detail.isEmpty {
+                        Text(detail).font(.system(size: 10.5)).foregroundStyle(matte.tertiary)
                     }
                     Spacer(minLength: 0)
-                    Image(systemName: weather.symbol)
-                        // The multicolor cloud is white, which vanishes on White Matte.
-                        .symbolRenderingMode(scheme == .dark ? .multicolor : .hierarchical)
-                        .foregroundStyle(matte.secondary)
-                        .font(.system(size: 26))
-                        .help(weather.label)
+                    if working {
+                        PixelGrid(state: .working, cell: 2, gap: 0.8)
+                    }
                 }
-                .lineLimit(1)
-            } else {
-                Text("Loading weather…").font(.system(size: 12)).foregroundStyle(matte.secondary)
+                Text(line).font(.system(size: 11)).foregroundStyle(working ? matte.secondary : matte.tertiary)
+                    .truncationMode(.tail)
+                    .help(line)
             }
+            .lineLimit(1)
         }
+        .frame(maxHeight: .infinity)
     }
 }
 

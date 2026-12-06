@@ -149,6 +149,12 @@ final class NotchWindowController {
             cancelHover()
             return
         }
+        if store.hoverSuppressed {
+            // Dismissed with the mouse still on the notch: wait for it to leave first.
+            if !shape.insetBy(dx: -14, dy: -14).contains(mouse) { store.hoverSuppressed = false }
+            cancelHover()
+            return
+        }
         if shape.insetBy(dx: -4, dy: 0).contains(mouse) {
             guard hoverWork == nil else { return }
             schedule(after: nudgeDelay) { [weak self] in

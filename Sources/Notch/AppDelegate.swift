@@ -19,7 +19,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             bridge,
             MusicService(store: store),
             AudioTap(store: store),
-            WeatherService(store: store, config: config),
+            GrokService(store: store),
             PeekService(store: store),
             ApprovalHotKeys(store: store),
         ]

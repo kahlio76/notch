@@ -92,7 +92,7 @@ final class ClaudeBridge {
             close(fd)
         }
         let request = ApprovalRequest(id: id, sessionID: event.sessionID, summary: event.summary, project: event.project,
-                                      questions: event.questions,
+                                      questions: event.questions, tool: event.toolName ?? "",
                                       respond: { finish(permissionDecision(allow: $0)) },
                                       answer: { finish(questionDecision(toolInput: event.toolInput, answers: $0)) },
                                       cancel: { finish(nil) })
