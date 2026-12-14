@@ -823,8 +823,6 @@ struct LimitCard: View {
 struct DoneCard: View {
     @ObservedObject var store: NotchStore
     @Environment(\.colorScheme) private var scheme
-    @State private var reply = ""
-    @FocusState private var typing: Bool
 
     var body: some View {
         let matte = Matte(scheme: scheme)
@@ -861,32 +859,6 @@ struct DoneCard: View {
                             .frame(width: 22, height: 22).background(Circle().fill(matte.card))
                     }
                     .buttonStyle(.plain)
-                }
-                if done.jump != nil {
-                    // Copy-and-jump: Claude takes no text from outside into an open session, so the
-                    // reply goes on the clipboard and the session opens, ready for ⌘V and Return.
-                    HStack(spacing: 8) {
-                        Image(systemName: "arrowshape.turn.up.left.fill").font(.system(size: 10))
-                            .foregroundStyle(matte.tertiary)
-                        TextField("Reply to \(done.agent)…", text: $reply)
-                            .textFieldStyle(.plain)
-                            .font(.system(size: 12))
-                            .foregroundStyle(matte.primary)
-                            .focused($typing)
-                            .onSubmit { store.sendReply(reply); reply = "" }
-                            .onExitCommand { store.dismissPanel() }
-                        if !reply.isEmpty {
-                            Text("↩ copy & open").font(.system(size: 10)).foregroundStyle(matte.tertiary)
-                        }
-                    }
-                    .padding(.horizontal, 11)
-                    .frame(height: 30)
-                    .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(matte.card))
-                    .padding(.leading, 52)
-                    .onChange(of: typing) { _, now in
-                        store.replying = now
-                        if now { store.holdDone() }
-                    }
                 }
             }
             .padding(.horizontal, 8)

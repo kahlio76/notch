@@ -218,7 +218,7 @@ final class NotchStore: ObservableObject {
             let row: CGFloat = question.hasLongDetail ? 52 : 38
             return CGSize(width: Self.panelWidth, height: notchHeight + 92 + extraLines + rows * (row + 8))
         case .alert: return CGSize(width: Self.panelWidth, height: notchHeight + 80)
-        case .done: return CGSize(width: Self.panelWidth, height: notchHeight + 92 + (done?.jump == nil ? 0 : 40))
+        case .done: return CGSize(width: Self.panelWidth, height: notchHeight + 92)
         case .limit: return CGSize(width: Self.panelWidth, height: notchHeight + 70)
         }
     }
@@ -363,52 +363,27 @@ final class NotchStore: ObservableObject {
         }
     }
 
-    /// Keeps the done banner up while you type a reply.
+    /// Keeps the done banner up while the mouse is on it.
     func holdDone() { doneTimer?.invalidate() }
 
-    /// True while the reply box has the cursor.
-    var replying = false
     private var bannerUnderMouse = false
 
-    /// The mouse moved onto or off a banner: the done banner waits while it's under the mouse
-    /// or being replied to, and closes a few seconds after the mouse leaves.
+    /// The mouse moved onto or off a banner: the done banner waits while it's under the mouse,
+    /// and closes a few seconds after the mouse leaves.
     func bannerHovered(_ inside: Bool) {
         guard inside != bannerUnderMouse else { return }
         bannerUnderMouse = inside
         guard done != nil else { return }
-        if inside || replying {
+        if inside {
             holdDone()
         } else {
             doneTimer = Timer.scheduledTimer(withTimeInterval: 4, repeats: false) { [weak self] _ in self?.done = nil }
         }
     }
 
-    /// Copies the reply, opens the session it's for, then pastes and sends it there.
-    /// Typing only happens once the session's app is in front; otherwise the reply stays on the
-    /// clipboard and a peek says to paste it.
-    func sendReply(_ text: String) {
-        let reply = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !reply.isEmpty, let jump = done?.jump else { return }
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(reply, forType: .string)
-        dismissPanel()
-        open(jump)
-        ReplySender.send(to: jump) { [weak self] sent in
-            let peek: Peek
-            if sent {
-                peek = Peek(symbol: "paperplane.fill", icon: nil, title: "Reply sent", detail: "")
-            } else if ReplySender.needsPermission {
-                peek = Peek(symbol: "lock.fill", icon: nil, title: "Turn on Notch in Accessibility", detail: "Reply copied: ⌘V")
-            } else {
-                peek = Peek(symbol: "doc.on.clipboard.fill", icon: nil, title: "Reply copied", detail: "⌘V, then Return")
-            }
-            self?.show(peek: peek)
-        }
-    }
 
     func show(done banner: DoneBanner) {
         done = banner
-        replying = false
         bannerUnderMouse = false
         doneTimer?.invalidate()
         doneTimer = Timer.scheduledTimer(withTimeInterval: 6, repeats: false) { [weak self] _ in self?.done = nil }
