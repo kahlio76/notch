@@ -20,6 +20,8 @@ final class CodexService {
         var finalMessage = ""
         var seconds: Double?
         var hitLimit = false
+        /// From the log's file name: rollout-<time>-<thread id>.jsonl.
+        var threadID = ""
     }
 
     private let store: NotchStore
@@ -71,7 +73,7 @@ final class CodexService {
         parsed = parsed.filter { seen.contains($0.key) }
         if let (_, summary) = working {
             return CodexStatus(running: true, working: true, line: summary.line.isEmpty ? "Thinking" : summary.line,
-                               project: summary.project)
+                               project: summary.project, threadID: summary.threadID)
         }
         return CodexStatus(running: appOpen, working: false, line: appOpen ? "Idle" : "Not open", project: "")
     }
@@ -102,6 +104,7 @@ final class CodexService {
 
     private func read(_ path: String) -> Summary {
         var summary = Summary()
+        summary.threadID = String((path as NSString).lastPathComponent.dropLast(6).suffix(36))
         guard let handle = FileHandle(forReadingAtPath: path) else { return summary }
         defer { try? handle.close() }
         // The first line holds the session's folder.
@@ -157,8 +160,14 @@ final class CodexService {
         let preview = ClaudeEvent.preview(summary.finalMessage)
         let title = summary.seconds.map(doneDuration) ?? "Done"
         let banner = DoneBanner(agent: "Codex", title: title, preview: preview.isEmpty ? "Finished" : preview,
-                                meta: summary.project)
+                                meta: summary.project, jump: Self.jump(summary.threadID))
         DispatchQueue.main.async { self.store.show(done: banner) }
+    }
+
+    /// codex://threads/<id>, or just the app when there's no thread.
+    static func jump(_ threadID: String) -> JumpTarget {
+        if !threadID.isEmpty, let url = URL(string: "codex://threads/\(threadID)") { return .url(url) }
+        return .app(bundleID)
     }
 
     private static func oneLine(_ text: String) -> String {

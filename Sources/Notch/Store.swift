@@ -44,6 +44,8 @@ struct ApprovalRequest: Identifiable {
     var answer: ([String: String]) -> Void = { _ in }
     /// Hands the prompt back to Claude's own window.
     let cancel: () -> Void
+    /// The Claude window this came from.
+    var jump: JumpTarget? = nil
 }
 
 /// What Grok Bot is up to, read from its local transcript.
@@ -62,6 +64,8 @@ struct CodexStatus: Equatable {
     var working = false
     var line = ""
     var project = ""
+    /// The thread to open, from the newest working log.
+    var threadID = ""
 }
 
 /// An agent ran out of usage, or got it back.
@@ -80,6 +84,7 @@ struct DoneBanner: Equatable {
     var preview: String
     /// Project, plus files changed when there were any.
     var meta: String
+    var jump: JumpTarget?
 }
 
 struct ClaudeSession {
@@ -89,6 +94,8 @@ struct ClaudeSession {
     var lastEvent = Date()
     /// What it's doing right now, e.g. "Editing Views.swift".
     var activity: String?
+    /// Where to open this session.
+    var jump: JumpTarget?
     var working: Bool { startedAt != nil }
 }
 
@@ -135,6 +142,10 @@ final class NotchStore: ObservableObject {
     @Published var requests: [ApprovalRequest] = []
     @Published var done: DoneBanner?
     @Published var limit: LimitBanner?
+    /// The front permission or question card has waited too long.
+    @Published var nagging = false
+    private var nagTimer: Timer?
+    static let nagAfter: TimeInterval = 120
     private var limitQueue: [LimitBanner] = []
     private var limitTimer: Timer?
     @Published var sessions: [String: ClaudeSession] = [:]
@@ -296,6 +307,7 @@ final class NotchStore: ObservableObject {
         }
         var session = sessions[event.sessionID] ?? ClaudeSession(project: event.project)
         session.lastEvent = Date()
+        if let jump = event.jumpTarget { session.jump = jump }
         switch event.name {
         case "SessionStart":
             sessions[event.sessionID] = session
@@ -329,7 +341,7 @@ final class NotchStore: ObservableObject {
                 let count = session.files.count
                 let files = count == 0 ? "" : " · \(count) file\(count == 1 ? "" : "s") changed"
                 show(done: DoneBanner(title: doneDuration(Date().timeIntervalSince(started)),
-                                      preview: preview ?? "Finished", meta: session.project + files))
+                                      preview: preview ?? "Finished", meta: session.project + files, jump: session.jump))
             }
             session.startedAt = nil
             session.activity = nil
@@ -366,6 +378,7 @@ final class NotchStore: ObservableObject {
         let wasFront = requests.first?.id == requestID
         requests.removeAll { $0.id == requestID }
         if wasFront { newFront() }
+        if requests.isEmpty { nagTimer?.invalidate(); nagging = false }
     }
 
     private func newFront() {
@@ -373,6 +386,14 @@ final class NotchStore: ObservableObject {
         questionStep = 0
         picked = []
         answers = [:]
+        // A card left unanswered for two minutes pulses and chimes once, in case you walked away.
+        nagging = false
+        nagTimer?.invalidate()
+        nagTimer = Timer.scheduledTimer(withTimeInterval: Self.nagAfter, repeats: false) { [weak self] _ in
+            guard let self, !self.requests.isEmpty else { return }
+            self.nagging = true
+            NSSound(named: "Glass")?.play()
+        }
     }
 
     /// The question on screen, if the front request is asking questions.
@@ -402,6 +423,28 @@ final class NotchStore: ObservableObject {
         if !front.questions.isEmpty { QuestionLog.write(front.sessionID, front.project, "closed: you chose In Claude") }
         front.cancel()
         remove(requestID: front.id)
+        if let jump = front.jump ?? sessions[front.sessionID]?.jump { open(jump) }
+    }
+
+    /// Opens a session's window, or brings its app forward.
+    func open(_ target: JumpTarget) {
+        switch target {
+        case .url(let url):
+            NSWorkspace.shared.open(url)
+        case .app(let bundleID):
+            if let app = NSRunningApplication.runningApplications(withBundleIdentifier: bundleID).first {
+                app.activate()
+            } else if let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) {
+                NSWorkspace.shared.openApplication(at: url, configuration: NSWorkspace.OpenConfiguration())
+            }
+        }
+    }
+
+    /// Opens what the done banner is about, and folds the panel.
+    func openDone() {
+        guard let jump = done?.jump else { return }
+        dismissPanel()
+        open(jump)
     }
 
     private func record(_ question: ClaudeQuestion, _ labels: [String]) {

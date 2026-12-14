@@ -92,6 +92,7 @@ struct RootView: View {
         }
         .frame(width: size.width + store.topRadius * 2, height: size.height, alignment: .top)
         .clipShape(shape)
+        .overlay { if store.nagging && surface == .request { NagGlow(shape: shape) } }
         .background(shape.fill(Color.black.opacity(0.001)).shadow(color: .black.opacity(isPanel ? 0.3 : 0), radius: 12, y: 5))
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .animation(motion, value: surface)
@@ -412,20 +413,23 @@ struct AgentsCard: View {
                 AgentRow(icon: AgentIcon.claude, name: "Claude Code",
                          detail: claudeWorking ? session?.project ?? "" : "",
                          line: claudeLine, working: claudeWorking, tint: PixelTint.claude,
-                         usage: store.usage["Claude Code"])
+                         usage: store.usage["Claude Code"],
+                         open: { store.open(session?.jump ?? .app("com.anthropic.claudefordesktop")) })
                 Spacer(minLength: 0)
                 Divider().opacity(0.4)
                 Spacer(minLength: 0)
                 AgentRow(icon: AgentIcon.codex, name: "Codex",
                          detail: store.codex.working ? store.codex.project : "",
                          line: store.codex.line, working: store.codex.working, tint: PixelTint.codex,
-                         usage: store.usage["Codex"])
+                         usage: store.usage["Codex"],
+                         open: { store.open(CodexService.jump(store.codex.threadID)) })
                 Spacer(minLength: 0)
                 Divider().opacity(0.4)
                 Spacer(minLength: 0)
                 AgentRow(icon: AgentIcon.grok, name: "Grok Bot", detail: store.grok.working ? store.grok.bot : "",
                          line: store.grok.line, working: store.grok.working, tint: PixelTint.grok(store.grok.color),
-                         usage: store.usage["Grok Bot"])
+                         usage: store.usage["Grok Bot"],
+                         open: { store.open(.app(GrokService.bundleID)) })
             }
         }
     }
@@ -462,6 +466,8 @@ struct AgentRow: View {
     let working: Bool
     var tint: Color = PixelTint.claude
     var usage: UsageReading? = nil
+    /// Opens the agent's window.
+    var open: () -> Void = {}
     @Environment(\.colorScheme) private var scheme
 
     var body: some View {
@@ -499,6 +505,8 @@ struct AgentRow: View {
             .lineLimit(1)
         }
         .frame(maxHeight: .infinity)
+        .contentShape(Rectangle())
+        .onTapGesture(perform: open)
     }
 }
 
@@ -847,7 +855,25 @@ struct DoneCard: View {
             }
             .padding(.horizontal, 8)
             .padding(.top, 8)
+            .contentShape(Rectangle())
+            .onTapGesture { store.openDone() }
+            .help(done.jump == nil ? "" : "Open this session")
         }
+    }
+}
+
+/// A slow amber pulse around a card that has waited too long for an answer.
+struct NagGlow: View {
+    let shape: NotchShape
+    @State private var bright = false
+
+    var body: some View {
+        shape.stroke(Color(red: 0.98, green: 0.62, blue: 0.2), lineWidth: 2.5)
+            .opacity(bright ? 0.95 : 0.2)
+            .allowsHitTesting(false)
+            .onAppear {
+                withAnimation(.easeInOut(duration: 1.1).repeatForever(autoreverses: true)) { bright = true }
+            }
     }
 }
 

@@ -12,6 +12,9 @@ public struct ClaudeEvent {
     public let lastAssistantMessage: String?
     /// From the status line: Claude.ai usage windows ("five_hour", "seven_day").
     public let rateLimits: [String: Any]
+    /// Added by notch-hook: the desktop app's session id (local_…) and the app the session runs in.
+    public let hostSessionID: String?
+    public let appBundleID: String?
 
     public init?(json: Data) {
         guard let object = (try? JSONSerialization.jsonObject(with: json)) as? [String: Any],
@@ -24,9 +27,19 @@ public struct ClaudeEvent {
         transcriptPath = object["transcript_path"] as? String
         lastAssistantMessage = object["last_assistant_message"] as? String
         rateLimits = object["rate_limits"] as? [String: Any] ?? [:]
+        hostSessionID = object["notch_host_session_id"] as? String
+        appBundleID = object["notch_app"] as? String
     }
 
     public var project: String { (cwd as NSString).lastPathComponent }
+
+    /// Where clicking this session in the notch should take you.
+    public var jumpTarget: JumpTarget? {
+        if let host = hostSessionID, host.hasPrefix("local_"),
+           let url = URL(string: "claude://code/continue?session=\(host)") { return .url(url) }
+        if let app = appBundleID { return .app(app) }
+        return nil
+    }
 
     /// The start of Claude's final reply, as plain text, for the done banner.
     public var resultPreview: String? {
@@ -217,6 +230,12 @@ public struct ClaudeQuestion: Equatable {
 
     /// Several picks go back as one string, the way Claude Code's own prompt joins them.
     public static func answer(_ labels: [String]) -> String { labels.joined(separator: ", ") }
+}
+
+/// Somewhere to open from the notch: a deep link, or just an app to bring forward.
+public enum JumpTarget: Equatable {
+    case url(URL)
+    case app(String)
 }
 
 /// How much of an agent's usage window is used, and when it resets.

@@ -101,7 +101,7 @@ final class ClaudeBridge {
                                       questions: event.questions, tool: event.toolName ?? "",
                                       respond: { finish(permissionDecision(allow: $0)) },
                                       answer: { finish(questionDecision(toolInput: event.toolInput, answers: $0)) },
-                                      cancel: { finish(nil) })
+                                      cancel: { finish(nil) }, jump: event.jumpTarget)
         DispatchQueue.main.async { self.store.add(request) }
 
         // The hook disappears if it times out or if the prompt was answered in the terminal.
