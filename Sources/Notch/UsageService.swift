@@ -45,7 +45,13 @@ final class UsageService {
                 }
             }
             self.firstPass = false
-            let readings = [Agent.codex.rawValue: self.codexReading, Agent.grok.rawValue: self.grokReading]
+            // A limited agent's meter reads full, with its reset time, whatever its last numbers said.
+            func full(_ reading: UsageReading?, _ agent: Agent) -> UsageReading? {
+                guard let until = self.limitedUntil[agent] else { return reading }
+                return UsageReading(percent: 100, resetsAt: until, window: reading?.window ?? "5h")
+            }
+            let readings = [Agent.codex.rawValue: full(self.codexReading, .codex),
+                            Agent.grok.rawValue: full(self.grokReading, .grok)]
             // Claude's percentage only comes from a terminal session's status line. When the
             // desktop app is all that runs, a limit from the transcripts still fills its meter.
             let claudeLimit = self.limitedUntil[.claude]
@@ -103,12 +109,15 @@ final class UsageService {
                   let object = (try? JSONSerialization.jsonObject(with: Data(line.utf8))) as? [String: Any],
                   let payload = object["payload"] as? [String: Any] else { continue }
             if let limits = (payload["rate_limits"] ?? (payload["info"] as? [String: Any])?["rate_limits"]) as? [String: Any] {
-                reset = nil
-                codexReading = UsageReading.binding([("primary", "5h"), ("secondary", "week")].compactMap { key, label in
+                let windows = [("primary", "5h"), ("secondary", "week")].compactMap { key, label -> UsageReading? in
                     guard let window = limits[key] as? [String: Any],
                           let used = (window["used_percent"] as? NSNumber)?.doubleValue else { return nil }
                     return UsageReading(percent: used, resetsAt: UsageReading.date(window["resets_at"]), window: label)
-                })
+                }
+                // Codex also logs other limits (e.g. "premium") with no windows; those say nothing about these.
+                guard !windows.isEmpty else { continue }
+                reset = nil
+                codexReading = UsageReading.binding(windows)
                 for key in ["primary", "secondary"] {
                     guard let window = limits[key] as? [String: Any],
                           let used = (window["used_percent"] as? NSNumber)?.doubleValue, used >= 100,
@@ -236,7 +245,8 @@ final class UsageService {
 
     /// The next moment matching "6:20pm", "10 PM" or "Dec 18, 6pm" after `after`.
     static func nextTime(_ text: String, after: Date, zone: TimeZone) -> Date? {
-        let pattern = #"(?i)^\s*(?:([A-Z][a-z]{2})\s+(\d{1,2}),?\s+(?:at\s+)?)?(\d{1,2})(?::(\d{2}))?\s*([ap])\.?m"#
+        // Also "Dec 14th, 2026 3:32 AM", as Codex writes it.
+        let pattern = #"(?i)^\s*(?:([A-Z][a-z]{2})\s+(\d{1,2})(?:st|nd|rd|th)?,?\s+(?:(\d{4}),?\s+)?(?:at\s+)?)?(\d{1,2})(?::(\d{2}))?\s*([ap])\.?m"#
         guard let regex = try? NSRegularExpression(pattern: pattern),
               let match = regex.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)) else { return nil }
         func group(_ index: Int) -> String? {
@@ -245,9 +255,9 @@ final class UsageService {
         }
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = zone
-        guard var hour = group(3).flatMap(Int.init) else { return nil }
-        let minute = group(4).flatMap(Int.init) ?? 0
-        let pm = group(5)?.lowercased() == "p"
+        guard var hour = group(4).flatMap(Int.init) else { return nil }
+        let minute = group(5).flatMap(Int.init) ?? 0
+        let pm = group(6)?.lowercased() == "p"
         if hour == 12 { hour = 0 }
         if pm { hour += 12 }
         var parts = DateComponents(hour: hour, minute: minute, second: 0)
@@ -256,6 +266,7 @@ final class UsageService {
             guard let index = months.firstIndex(of: month.lowercased()) else { return nil }
             parts.month = index + 1
             parts.day = day
+            if let year = group(3).flatMap(Int.init) { parts.year = year }
         }
         return calendar.nextDate(after: after, matching: parts, matchingPolicy: .nextTime)
     }
