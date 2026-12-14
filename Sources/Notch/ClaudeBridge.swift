@@ -67,6 +67,10 @@ final class ClaudeBridge {
             close(fd)
             return
         }
+        if event.toolName == "AskUserQuestion" {
+            if event.name == "PreToolUse" { QuestionLog.announced(event) }
+            if event.name == "PermissionRequest" { QuestionLog.arrived(event, shown: !event.questions.isEmpty) }
+        }
         guard event.name == "PermissionRequest", event.isApprovableFromNotch || !event.questions.isEmpty else {
             close(fd)
             // Read the reply here, off the main thread: it can mean reading the transcript.
@@ -111,6 +115,12 @@ final class ClaudeBridge {
                 var byte: UInt8 = 0
                 if recv(fd, &byte, 1, MSG_PEEK | MSG_DONTWAIT) == 0 { break }
             }
+        }
+        lock.lock()
+        let alreadyDone = finished
+        lock.unlock()
+        if !alreadyDone, !event.questions.isEmpty {
+            QuestionLog.write(event.sessionID, event.project, "closed: hook went away (answered in Claude's window, or timed out)")
         }
         finish(nil)
         DispatchQueue.main.async { self.store.remove(requestID: id) }

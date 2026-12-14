@@ -203,8 +203,33 @@ public struct ClaudeQuestion: Equatable {
         multiSelect = object["multiSelect"] as? Bool ?? false
     }
 
+    /// Lines the question takes in the notch, up to `QuestionLayout.maxQuestionLines`.
+    /// Multi-select questions have a narrower text column (two buttons beside it).
+    public var questionLines: Int {
+        QuestionLayout.lines(question, perLine: multiSelect ? 32 : 48, max: QuestionLayout.maxQuestionLines)
+    }
+
+    /// True when some option's description needs a second line.
+    public var hasLongDetail: Bool { options.contains { $0.detail.count > 36 } }
+
     /// Several picks go back as one string, the way Claude Code's own prompt joins them.
     public static func answer(_ labels: [String]) -> String { labels.joined(separator: ", ") }
+}
+
+/// Rough text measuring for sizing the question card before SwiftUI lays it out.
+public enum QuestionLayout {
+    public static let maxQuestionLines = 4
+
+    /// Lines `text` wraps to at about `perLine` characters a line, breaking between words.
+    public static func lines(_ text: String, perLine: Int, max: Int) -> Int {
+        var lines = 1, used = 0
+        for word in text.split(separator: " ") {
+            let length = word.count
+            if used == 0 { used = length; continue }
+            if used + 1 + length > perLine { lines += 1; used = length } else { used += 1 + length }
+        }
+        return min(lines, max)
+    }
 }
 
 public func doneDuration(_ seconds: Double) -> String {

@@ -42,6 +42,13 @@ enum Snapshot {
                                          questions: event.questions, respond: { _ in }, cancel: {}))
         }
         cases.append(("question", question))
+        let long = demo()
+        let longAsk = #"{"hook_event_name":"PermissionRequest","session_id":"s","cwd":"/a/notch","tool_name":"AskUserQuestion","tool_input":{"questions":[{"question":"Test 4 (long text): this question is deliberately much longer than usual, to check whether a question that wraps onto several lines still makes it into the notch, or whether the extra length is what makes some questions skip it. Did it show?","header":"Test 4","multiSelect":false,"options":[{"label":"Showed in notch","description":"The notch expanded with this question, even though the text and these option descriptions run long enough that they may need to wrap or be cut off"},{"label":"Not in notch","description":"Only Claude's own window showed it, so long text could be the reason some questions don't appear"},{"label":"Showed but cut off","description":"It appeared, but the question or the options were clipped badly enough to be hard to read"}]}]}}"#
+        if let event = ClaudeEvent(json: Data(longAsk.utf8)) {
+            long.add(ApprovalRequest(id: UUID(), sessionID: "s", summary: event.summary, project: event.project,
+                                     questions: event.questions, respond: { _ in }, cancel: {}))
+        }
+        cases.append(("question-long", long))
         let done = demo(); done.done = DoneBanner(title: "Done in 10 s", preview: "The agent icons now sit centred in the gap between the real notch and the drawn one, and they recentre whenever an agent starts or stops.", meta: "portfolio · 2 files changed")
         cases.append(("done", done))
         let alert = demo()

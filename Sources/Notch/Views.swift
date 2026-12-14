@@ -575,7 +575,7 @@ struct QuestionCard: View {
                     Text(caption).font(.system(size: 11, weight: .medium)).foregroundStyle(matte.tertiary).lineLimit(1)
                     Text(question.question)
                         .font(.system(size: 14, weight: .semibold)).foregroundStyle(matte.primary)
-                        .lineLimit(2).fixedSize(horizontal: false, vertical: true)
+                        .lineLimit(QuestionLayout.maxQuestionLines).fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer(minLength: 8)
                 HStack(spacing: 7) {
@@ -589,6 +589,7 @@ struct QuestionCard: View {
             LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 8) {
                 ForEach(question.options.indices, id: \.self) { index in
                     OptionButton(number: index + 1, option: question.options[index], checkbox: question.multiSelect,
+                                 height: question.hasLongDetail ? 52 : 38,
                                  selected: store.picked.contains(index)) { store.choose(option: index) }
                 }
             }
@@ -602,6 +603,7 @@ struct OptionButton: View {
     let number: Int
     let option: ClaudeQuestion.Option
     let checkbox: Bool
+    var height: CGFloat = 38
     let selected: Bool
     let action: () -> Void
     @Environment(\.colorScheme) private var scheme
@@ -622,18 +624,18 @@ struct OptionButton: View {
                     }
                 }
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(option.label).font(.system(size: 12.5, weight: .semibold))
+                    Text(option.label).font(.system(size: 12.5, weight: .semibold)).lineLimit(1)
                     if !option.detail.isEmpty {
                         Text(option.detail).font(.system(size: 10.5)).opacity(0.6)
+                            .lineLimit(height > 38 ? 2 : 1).fixedSize(horizontal: false, vertical: true)
                     }
                 }
-                .lineLimit(1)
                 Spacer(minLength: 0)
                 Text("⌃⌥\(number)").font(.system(size: 10)).opacity(0.4)
             }
             .foregroundStyle(text)
             .padding(.horizontal, 11)
-            .frame(height: 38)
+            .frame(height: height)
             .background(RoundedRectangle(cornerRadius: 11, style: .continuous)
                 .fill(selected ? (dark ? Color.white : Color.black) : matte.card))
             .contentShape(RoundedRectangle(cornerRadius: 11, style: .continuous))

@@ -184,4 +184,10 @@ final class NotchCoreTests: XCTestCase {
         defer { try? FileManager.default.removeItem(atPath: path) }
         XCTAssertEqual(ClaudeEvent.lastReply(inTranscript: path), "Final answer")
     }
+
+    func testQuestionLines() {
+        XCTAssertEqual(QuestionLayout.lines("Short one?", perLine: 48, max: 4), 1)
+        XCTAssertEqual(QuestionLayout.lines(String(repeating: "word ", count: 20), perLine: 48, max: 4), 3)
+        XCTAssertEqual(QuestionLayout.lines(String(repeating: "word ", count: 200), perLine: 48, max: 4), 4)
+    }
 }

@@ -198,7 +198,10 @@ final class NotchStore: ObservableObject {
         case .request:
             guard let question = currentQuestion else { return CGSize(width: Self.panelWidth, height: notchHeight + 118) }
             let rows = CGFloat((question.options.count + 1) / 2)
-            return CGSize(width: Self.panelWidth, height: notchHeight + 92 + rows * 46)
+            // The base height fits two lines of question; longer ones and two-line descriptions grow the card.
+            let extraLines = CGFloat(max(0, question.questionLines - 2)) * 18
+            let row: CGFloat = question.hasLongDetail ? 52 : 38
+            return CGSize(width: Self.panelWidth, height: notchHeight + 92 + extraLines + rows * (row + 8))
         case .alert: return CGSize(width: Self.panelWidth, height: notchHeight + 80)
         case .done: return CGSize(width: Self.panelWidth, height: notchHeight + 92)
         case .limit: return CGSize(width: Self.panelWidth, height: notchHeight + 70)
@@ -291,7 +294,7 @@ final class NotchStore: ObservableObject {
             session.files = []
             session.activity = "Thinking"
             sessions[event.sessionID] = session
-            cancelRequests(for: event.sessionID)
+            cancelRequests(for: event.sessionID, reason: "you sent a message (UserPromptSubmit)")
         case "PreToolUse":
             if session.startedAt == nil { session.startedAt = Date() }
             session.activity = event.activity
@@ -305,6 +308,9 @@ final class NotchStore: ObservableObject {
             // The tool ran, so its prompt was answered somewhere else (the Claude app or terminal).
             for request in requests where request.sessionID == event.sessionID
                 && request.tool == (event.toolName ?? "") && request.summary == event.summary {
+                if !request.questions.isEmpty {
+                    QuestionLog.write(request.sessionID, request.project, "closed: answered somewhere else (PostToolUse)")
+                }
                 request.cancel()
                 remove(requestID: request.id)
             }
@@ -318,10 +324,10 @@ final class NotchStore: ObservableObject {
             session.startedAt = nil
             session.activity = nil
             sessions[event.sessionID] = session
-            cancelRequests(for: event.sessionID)
+            cancelRequests(for: event.sessionID, reason: "Claude's turn ended (Stop)")
         case "SessionEnd":
             sessions[event.sessionID] = nil
-            cancelRequests(for: event.sessionID)
+            cancelRequests(for: event.sessionID, reason: "session ended")
         default:
             break
         }
@@ -383,6 +389,7 @@ final class NotchStore: ObservableObject {
     /// Leaves the prompt for Claude's own window, e.g. to type an answer that isn't on the list.
     func passToClaude() {
         guard let front = requests.first, settled else { return }
+        if !front.questions.isEmpty { QuestionLog.write(front.sessionID, front.project, "closed: you chose In Claude") }
         front.cancel()
         remove(requestID: front.id)
     }
@@ -396,6 +403,7 @@ final class NotchStore: ObservableObject {
             // A quick double click shouldn't also answer the next question.
             frontShownAt = Date()
         } else {
+            QuestionLog.write(front.sessionID, front.project, "answered in notch")
             front.answer(answers)
             remove(requestID: front.id)
         }
@@ -403,8 +411,9 @@ final class NotchStore: ObservableObject {
 
     private var settled: Bool { Date().timeIntervalSince(frontShownAt) > 0.4 }
 
-    private func cancelRequests(for sessionID: String) {
+    private func cancelRequests(for sessionID: String, reason: String) {
         for request in requests where request.sessionID == sessionID {
+            if !request.questions.isEmpty { QuestionLog.write(sessionID, request.project, "closed: " + reason) }
             request.cancel()
             remove(requestID: request.id)
         }
