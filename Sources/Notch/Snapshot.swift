@@ -49,6 +49,10 @@ enum Snapshot {
             "req": ["titl": "Sam", "body": "are we still on for dinner at 7? i can drive if you want"]], format: .binary, options: 0)
         if let plist, let note = SystemNotification(id: 1, plist: plist) { alert.alert = NotchAlert(note) }
         cases.append(("alert", alert))
+        let limit = demo(); limit.limit = LimitBanner(agent: "Codex", reached: true, detail: "Resets at 8:43 PM")
+        cases.append(("limit", limit))
+        let back = demo(); back.limit = LimitBanner(agent: "Claude Code", reached: false, detail: "Usage is available again")
+        cases.append(("limit-back", back))
         let peek = demo(); peek.peek = Peek(symbol: "bolt.fill", icon: nil, title: "Charging", detail: "82%")
         cases.append(("peek", peek))
         let wings = demo(); wings.sessions["s"] = ClaudeSession(project: "x", startedAt: Date())

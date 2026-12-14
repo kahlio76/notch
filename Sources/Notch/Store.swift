@@ -3,7 +3,7 @@ import Combine
 import SwiftUI
 import NotchCore
 
-enum Surface: Equatable { case idle, wings, peek, widgets, request, alert, done }
+enum Surface: Equatable { case idle, wings, peek, widgets, request, alert, limit, done }
 enum ControlSlider: Equatable { case volume, brightness }
 
 struct Track: Equatable {
@@ -64,6 +64,14 @@ struct CodexStatus: Equatable {
     var project = ""
 }
 
+/// An agent ran out of usage, or got it back.
+struct LimitBanner: Equatable {
+    var id = UUID()
+    var agent: String
+    var reached: Bool
+    var detail: String
+}
+
 struct DoneBanner: Equatable {
     var title: String
     var detail: String
@@ -120,6 +128,9 @@ final class NotchStore: ObservableObject {
 
     @Published var requests: [ApprovalRequest] = []
     @Published var done: DoneBanner?
+    @Published var limit: LimitBanner?
+    private var limitQueue: [LimitBanner] = []
+    private var limitTimer: Timer?
     @Published var sessions: [String: ClaudeSession] = [:]
     /// Progress through the front request's questions.
     @Published var questionStep = 0
@@ -149,6 +160,7 @@ final class NotchStore: ObservableObject {
         switch surface {
         case .alert: dismissAlert()
         case .done: doneTimer?.invalidate(); done = nil
+        case .limit: dismissLimit()
         default: break
         }
         hoverSuppressed = hovering || hoverSuppressed
@@ -164,6 +176,7 @@ final class NotchStore: ObservableObject {
         if !requests.isEmpty { return .request }
         if hovering { return .widgets }
         if alert != nil { return .alert }
+        if limit != nil { return .limit }
         if done != nil { return .done }
         if peek != nil { return .peek }
         if !workingAgents.isEmpty || (track != nil && isPlaying) { return .wings }
@@ -186,10 +199,11 @@ final class NotchStore: ObservableObject {
             return CGSize(width: Self.panelWidth, height: notchHeight + 92 + rows * 46)
         case .alert: return CGSize(width: Self.panelWidth, height: notchHeight + 80)
         case .done: return CGSize(width: Self.panelWidth, height: notchHeight + 76)
+        case .limit: return CGSize(width: Self.panelWidth, height: notchHeight + 70)
         }
     }
 
-    var isPanel: Bool { [.widgets, .request, .alert, .done].contains(surface) }
+    var isPanel: Bool { [.widgets, .request, .alert, .limit, .done].contains(surface) }
     /// How far the shape flares out where it meets the top of the screen.
     var topRadius: CGFloat { isPanel ? 19 : 6 }
     var bottomRadius: CGFloat { isPanel ? 24 : 14 }
@@ -239,6 +253,26 @@ final class NotchStore: ObservableObject {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { [weak self] in
             guard let self, self.alert == nil, !self.alertQueue.isEmpty else { return }
             self.show(alert: self.alertQueue.removeFirst())
+        }
+    }
+
+    // MARK: Usage limits
+
+    /// Shows a limit banner for a few seconds; several at once take turns.
+    func show(limit new: LimitBanner) {
+        guard limit == nil else { limitQueue.append(new); return }
+        limit = new
+        limitTimer?.invalidate()
+        limitTimer = Timer.scheduledTimer(withTimeInterval: 7, repeats: false) { [weak self] _ in self?.dismissLimit() }
+    }
+
+    func dismissLimit() {
+        limitTimer?.invalidate()
+        limit = nil
+        guard !limitQueue.isEmpty else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { [weak self] in
+            guard let self, self.limit == nil, !self.limitQueue.isEmpty else { return }
+            self.show(limit: self.limitQueue.removeFirst())
         }
     }
 

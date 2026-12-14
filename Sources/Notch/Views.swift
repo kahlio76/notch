@@ -173,6 +173,8 @@ struct PanelView: View {
                 AlertCard(store: store).transition(.notchContent)
             case .done:
                 DoneCard(store: store).transition(.notchContent)
+            case .limit:
+                LimitCard(store: store).transition(.notchContent)
             default:
                 WidgetsView(store: store).transition(.notchContent)
             }
@@ -430,6 +432,14 @@ enum AgentIcon {
     static let claude = icon(["com.anthropic.claudefordesktop"])
     static let grok = icon([GrokService.bundleID])
     static let codex = icon([CodexService.bundleID])
+
+    static func icon(for agent: String) -> NSImage? {
+        switch agent {
+        case UsageService.Agent.claude.rawValue: return claude
+        case UsageService.Agent.codex.rawValue: return codex
+        default: return grok
+        }
+    }
 
     private static func icon(_ ids: [String]) -> NSImage? {
         for id in ids {
@@ -699,6 +709,50 @@ struct AlertCard: View {
             .onTapGesture { store.openAlert() }
             // The id makes a queued notification swap in with the same transition as the first.
             .id(alert.id)
+        }
+    }
+}
+
+/// "Codex hit its usage limit · Resets at 8:43 PM", or "Codex is back".
+struct LimitCard: View {
+    @ObservedObject var store: NotchStore
+    @Environment(\.colorScheme) private var scheme
+
+    var body: some View {
+        let matte = Matte(scheme: scheme)
+        if let limit = store.limit {
+            HStack(spacing: 14) {
+                Group {
+                    if let icon = AgentIcon.icon(for: limit.agent) {
+                        Image(nsImage: icon).resizable().interpolation(.high)
+                    } else {
+                        Image(systemName: "sparkle").font(.system(size: 22)).foregroundStyle(matte.secondary)
+                    }
+                }
+                .frame(width: 38, height: 38)
+                .overlay(alignment: .bottomTrailing) {
+                    Image(systemName: limit.reached ? "hourglass.circle.fill" : "checkmark.circle.fill")
+                        .font(.system(size: 15))
+                        .foregroundStyle(.white, limit.reached ? Color(red: 0.98, green: 0.62, blue: 0.2)
+                                                               : Color(red: 0.2, green: 0.78, blue: 0.45))
+                        .offset(x: 4, y: 4)
+                }
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(limit.reached ? "\(limit.agent) hit its usage limit" : "\(limit.agent) is back")
+                        .font(.system(size: 14, weight: .semibold)).foregroundStyle(matte.primary)
+                    Text(limit.detail).font(.system(size: 12)).foregroundStyle(matte.secondary)
+                }
+                .lineLimit(1)
+                Spacer(minLength: 0)
+                Button { store.dismissLimit() } label: {
+                    Image(systemName: "xmark").font(.system(size: 10, weight: .bold)).foregroundStyle(matte.tertiary)
+                        .frame(width: 22, height: 22).background(Circle().fill(matte.card))
+                }
+                .buttonStyle(.plain)
+            }
+            .padding(.horizontal, 8)
+            .padding(.top, 8)
+            .id(limit.id)
         }
     }
 }

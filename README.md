@@ -5,6 +5,11 @@ dark/light switch, peeks, Claude Code status with approve/deny, and what Codex a
 Codex activity is read from the rollout logs in `~/.codex/sessions`; when Claude Code and Codex both work, the
 collapsed notch shows two grids, orange for Claude and white for Codex.
 
+When Claude Code, Codex or Grok Bot runs out of usage, the notch drops a banner with the reset time, and
+another when that time passes. Claude's limit comes from the "You've hit your … limit · resets …" line in
+its transcripts, Codex's from the rate-limit windows in its rollout logs, and Grok's from its cached weekly
+usage. `Notch --usage` prints what each reader sees.
+
 ```bash
 scripts/install.sh    # build, install to /Applications, add Claude Code hooks, launch
 scripts/uninstall.sh  # remove the app, its hooks and ~/.notch

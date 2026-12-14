@@ -132,7 +132,10 @@ final class GrokService {
             .trimmingCharacters(in: .whitespaces)
     }
 
-    private func base32Decode(_ text: String) -> String? {
+    private func base32Decode(_ text: String) -> String? { Self.decodeName(text) }
+
+    /// Grok Bot names its files with the base32 of their storage key.
+    static func decodeName(_ text: String) -> String? {
         let alphabet = Array("abcdefghijklmnopqrstuvwxyz234567")
         var bits = 0, value = 0
         var bytes: [UInt8] = []
