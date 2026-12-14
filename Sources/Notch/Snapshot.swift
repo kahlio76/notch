@@ -24,6 +24,7 @@ enum Snapshot {
             store.weather = WeatherNow(city: "Cupertino", temperature: 60, high: 61, low: 55, symbol: "cloud.rain.fill", label: "Rain")
             store.sessions["s"] = ClaudeSession(project: "notch", startedAt: Date(), activity: "Editing Views.swift")
             store.grok = GrokStatus(running: true, working: false, line: "Idle")
+            store.codex = CodexStatus(running: true, working: true, line: "Lean verified the cloning inequality", project: "lean-proofs")
             return store
         }
         var cases: [(String, NotchStore)] = []
@@ -52,6 +53,9 @@ enum Snapshot {
         cases.append(("peek", peek))
         let wings = demo(); wings.sessions["s"] = ClaudeSession(project: "x", startedAt: Date())
         cases.append(("wings", wings))
+        let solo = demo(); solo.codex = CodexStatus(running: true, working: false, line: "Idle")
+        solo.sessions["s"] = ClaudeSession(project: "x", startedAt: Date())
+        cases.append(("wings-claude-only", solo))
 
         for (name, store) in cases {
             for (schemeName, scheme) in [("dark", ColorScheme.dark)] {

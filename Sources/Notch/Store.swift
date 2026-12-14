@@ -52,6 +52,14 @@ struct GrokStatus: Equatable {
     var line = ""
 }
 
+/// What Codex is up to, read from its rollout logs.
+struct CodexStatus: Equatable {
+    var running = false
+    var working = false
+    var line = ""
+    var project = ""
+}
+
 struct DoneBanner: Equatable {
     var title: String
     var detail: String
@@ -71,6 +79,8 @@ struct ClaudeSession {
 /// All state the notch draws. Touched only on the main thread.
 final class NotchStore: ObservableObject {
     static let panelWidth: CGFloat = 620
+    /// The music card and the agents card (three rows: Claude Code, Codex, Grok Bot).
+    static let cardsHeight: CGFloat = 138
 
     @Published var notchWidth: CGFloat = 185
     @Published var notchHeight: CGFloat = 32
@@ -98,6 +108,7 @@ final class NotchStore: ObservableObject {
 
     @Published var weather: WeatherNow?
     @Published var grok = GrokStatus()
+    @Published var codex = CodexStatus()
     /// Set by the dismiss button, so the panel doesn't reopen until the mouse leaves the notch.
     var hoverSuppressed = false
 
@@ -140,7 +151,7 @@ final class NotchStore: ObservableObject {
         if alert != nil { return .alert }
         if done != nil { return .done }
         if peek != nil { return .peek }
-        if claudeWorking || (track != nil && isPlaying) { return .wings }
+        if claudeWorking || codex.working || (track != nil && isPlaying) { return .wings }
         return .idle
     }
 
@@ -153,7 +164,7 @@ final class NotchStore: ObservableObject {
         case .widgets:
             let slider: CGFloat = activeSlider == nil ? 0 : 32
             let lyricsArea: CGFloat = track == nil ? 0 : 50
-            return CGSize(width: Self.panelWidth, height: notchHeight + 8 + 104 + slider + lyricsArea + 14)
+            return CGSize(width: Self.panelWidth, height: notchHeight + 8 + Self.cardsHeight + slider + lyricsArea + 14)
         case .request:
             guard let question = currentQuestion else { return CGSize(width: Self.panelWidth, height: notchHeight + 118) }
             let rows = CGFloat((question.options.count + 1) / 2)

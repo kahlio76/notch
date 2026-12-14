@@ -20,6 +20,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             MusicService(store: store),
             AudioTap(store: store),
             GrokService(store: store),
+            CodexService(store: store),
             PeekService(store: store),
             ApprovalHotKeys(store: store),
         ]

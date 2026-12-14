@@ -1,7 +1,9 @@
 # Notch
 
 A native macOS notch panel: Spotify with live lyrics, weather, volume, brightness, a whole-Mac
-dark/light switch, peeks, and Claude Code status with approve/deny.
+dark/light switch, peeks, Claude Code status with approve/deny, and what Codex and Grok Bot are working on.
+Codex activity is read from the rollout logs in `~/.codex/sessions`; when Claude Code and Codex both work, the
+collapsed notch shows two grids, orange for Claude and white for Codex.
 
 ```bash
 scripts/install.sh    # build, install to /Applications, add Claude Code hooks, launch

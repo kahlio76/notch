@@ -114,8 +114,16 @@ struct WingsView: View {
             .frame(width: 42)
             Spacer(minLength: store.notchWidth)
             Group {
-                if store.claudeWorking {
-                    PixelGrid(state: .working, cell: 2.5, gap: 1)
+                if store.claudeWorking && store.codex.working {
+                    // Both busy: two smaller grids side by side, Claude on the left.
+                    HStack(spacing: 4) {
+                        PixelGrid(state: .working, cell: 2, gap: 0.8, tint: .claude)
+                        PixelGrid(state: .working, cell: 2, gap: 0.8, tint: .codex)
+                    }
+                } else if store.claudeWorking {
+                    PixelGrid(state: .working, cell: 2.5, gap: 1, tint: .claude)
+                } else if store.codex.working {
+                    PixelGrid(state: .working, cell: 2.5, gap: 1, tint: .codex)
                 } else if store.isPlaying {
                     EqualizerBars()
                 }
@@ -285,7 +293,7 @@ struct WidgetsView: View {
                 MusicCard(store: store)
                 AgentsCard(store: store)
             }
-            .frame(height: 104)
+            .frame(height: NotchStore.cardsHeight)
             .padding(.top, 8)
             if store.track != nil {
                 LyricsView(store: store, matte: matte).frame(height: 50)
@@ -380,7 +388,7 @@ struct MusicCard: View {
     }
 }
 
-/// What Claude Code and Grok Bot are doing, one row each.
+/// What Claude Code, Codex and Grok Bot are doing, one row each.
 struct AgentsCard: View {
     @ObservedObject var store: NotchStore
     @Environment(\.colorScheme) private var scheme
@@ -397,7 +405,13 @@ struct AgentsCard: View {
             VStack(alignment: .leading, spacing: 0) {
                 AgentRow(icon: AgentIcon.claude, name: "Claude Code",
                          detail: claudeWorking ? session?.project ?? "" : "",
-                         line: claudeLine, working: claudeWorking)
+                         line: claudeLine, working: claudeWorking, tint: .claude)
+                Spacer(minLength: 0)
+                Divider().opacity(0.4)
+                Spacer(minLength: 0)
+                AgentRow(icon: AgentIcon.codex, name: "Codex",
+                         detail: store.codex.working ? store.codex.project : "",
+                         line: store.codex.line, working: store.codex.working, tint: .codex)
                 Spacer(minLength: 0)
                 Divider().opacity(0.4)
                 Spacer(minLength: 0)
@@ -411,6 +425,7 @@ struct AgentsCard: View {
 enum AgentIcon {
     static let claude = icon(["com.anthropic.claudefordesktop"])
     static let grok = icon([GrokService.bundleID])
+    static let codex = icon([CodexService.bundleID])
 
     private static func icon(_ ids: [String]) -> NSImage? {
         for id in ids {
@@ -428,6 +443,7 @@ struct AgentRow: View {
     let detail: String
     let line: String
     let working: Bool
+    var tint: PixelTint = .claude
     @Environment(\.colorScheme) private var scheme
 
     var body: some View {
@@ -450,7 +466,7 @@ struct AgentRow: View {
                     }
                     Spacer(minLength: 0)
                     if working {
-                        PixelGrid(state: .working, cell: 2, gap: 0.8)
+                        PixelGrid(state: .working, cell: 2, gap: 0.8, tint: tint)
                     }
                 }
                 Text(line).font(.system(size: 11)).foregroundStyle(working ? matte.secondary : matte.tertiary)
@@ -709,10 +725,22 @@ struct DoneCard: View {
 
 enum PixelState { case working, waiting, done }
 
+/// Whose grid it is: orange for Claude Code, white for Codex.
+enum PixelTint {
+    case claude, codex
+    var color: Color {
+        switch self {
+        case .claude: return Color(red: 0.85, green: 0.47, blue: 0.34)
+        case .codex: return .white
+        }
+    }
+}
+
 struct PixelGrid: View {
     let state: PixelState
     let cell: CGFloat
     let gap: CGFloat
+    var tint: PixelTint = .claude
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: state == .done ? 60 : 0.11)) { context in
@@ -743,10 +771,9 @@ struct PixelGrid: View {
         case .working:
             // A short tail running around the outer ring.
             let ring = [(0,0),(0,1),(0,2),(0,3),(0,4),(1,4),(2,4),(3,4),(4,4),(4,3),(4,2),(4,1),(4,0),(3,0),(2,0),(1,0)]
-            let orange = Color(red: 0.85, green: 0.47, blue: 0.34)
             if let position = ring.firstIndex(where: { $0 == (row, column) }) {
                 let distance = (tick - position + 160) % ring.count
-                return distance < 5 ? (orange, 1 - Double(distance) * 0.18) : (Color.gray, 0.28)
+                return distance < 5 ? (tint.color, 1 - Double(distance) * 0.18) : (Color.gray, 0.28)
             }
             return (Color.gray, 0.16)
         }
