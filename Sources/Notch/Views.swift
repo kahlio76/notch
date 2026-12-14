@@ -111,7 +111,9 @@ struct WingsView: View {
                     ArtworkView(image: store.artwork, corner: 5).frame(width: 22, height: 22)
                 }
             }
-            .frame(width: 42)
+            // Inset from the rounded outer corners so the icons sit clearly inside the shape.
+            .padding(.leading, 8)
+            .frame(width: NotchStore.wingWidth)
             Spacer(minLength: store.notchWidth)
             Group {
                 if store.claudeWorking && store.codex.working {
@@ -128,7 +130,8 @@ struct WingsView: View {
                     EqualizerBars()
                 }
             }
-            .frame(width: 42)
+            .padding(.trailing, 8)
+            .frame(width: NotchStore.wingWidth)
         }
         .frame(height: store.notchHeight)
     }

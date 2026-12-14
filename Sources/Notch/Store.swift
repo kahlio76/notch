@@ -81,6 +81,8 @@ final class NotchStore: ObservableObject {
     static let panelWidth: CGFloat = 620
     /// The music card and the agents card (three rows: Claude Code, Codex, Grok Bot).
     static let cardsHeight: CGFloat = 138
+    /// Width of each side of the compact notch.
+    static let wingWidth: CGFloat = 42
 
     @Published var notchWidth: CGFloat = 185
     @Published var notchHeight: CGFloat = 32
@@ -159,7 +161,7 @@ final class NotchStore: ObservableObject {
         let nudge: CGFloat = nudged ? 1 : 0
         switch surface {
         case .idle: return CGSize(width: notchWidth + 12 * nudge, height: notchHeight + 8 * nudge)
-        case .wings: return CGSize(width: notchWidth + 84 + 12 * nudge, height: notchHeight + 8 * nudge)
+        case .wings: return CGSize(width: notchWidth + Self.wingWidth * 2 + 12 * nudge, height: notchHeight + 8 * nudge)
         case .peek: return CGSize(width: max(notchWidth + 40, 240) + 12 * nudge, height: notchHeight + 34 + 8 * nudge)
         case .widgets:
             let slider: CGFloat = activeSlider == nil ? 0 : 32
