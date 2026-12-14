@@ -62,7 +62,7 @@ final class CodexService {
                 summary = read(path)
                 parsed[path] = (date, summary)
             }
-            let isWorking = !summary.ended && Date().timeIntervalSince(date) < Self.staleAfter
+            let isWorking = summary.started && !summary.ended && Date().timeIntervalSince(date) < Self.staleAfter
             if isWorking, working == nil || date > working!.0 { working = (date, summary) }
             if isWorking {
                 nowWorking.insert(path)
@@ -117,17 +117,21 @@ final class CodexService {
         try? handle.seek(toOffset: end > UInt64(Self.tailBytes) ? end - UInt64(Self.tailBytes) : 0)
         guard let data = try? handle.readToEnd() else { return summary }
         var lines = data.split(separator: 0x0A)
-        if end > UInt64(Self.tailBytes), !lines.isEmpty { lines.removeFirst() } // cut mid-line
+        let truncated = end > UInt64(Self.tailBytes)
+        if truncated, !lines.isEmpty { lines.removeFirst() } // cut mid-line
+        var sawTurnEvent = false, sawWork = false
         for line in lines {
             guard let object = (try? JSONSerialization.jsonObject(with: Data(line))) as? [String: Any],
                   let payload = object["payload"] as? [String: Any] else { continue }
             let kind = payload["type"] as? String
             switch (object["type"] as? String, kind) {
             case ("event_msg", "task_started"):
+                sawTurnEvent = true
                 summary.started = true
                 summary.ended = false
                 summary.line = "Thinking"
             case ("event_msg", "task_complete"):
+                sawTurnEvent = true
                 summary.ended = true
                 summary.finalMessage = payload["last_agent_message"] as? String ?? ""
                 let error = payload["error"] as? [String: Any]
@@ -138,20 +142,26 @@ final class CodexService {
                     summary.seconds = end > 1e12 ? (end - start) / 1000 : end - start
                 }
             case ("event_msg", "turn_aborted"):
+                sawTurnEvent = true
                 summary.ended = true
                 summary.hitLimit = true // stopped by you: no done banner
             case ("response_item", "message") where payload["role"] as? String == "assistant":
+                sawWork = true
                 let content = payload["content"] as? [[String: Any]] ?? []
                 if let text = content.compactMap({ $0["text"] as? String }).last {
                     let line = Self.oneLine(text)
                     if !line.isEmpty { summary.line = line }
                 }
             case ("response_item", "custom_tool_call"), ("response_item", "function_call"):
+                sawWork = true
                 if summary.line.isEmpty { summary.line = "Running a command" }
             default:
                 break
             }
         }
+        // A log with no turn events (e.g. a background "guardian" review thread) isn't working,
+        // unless it's a long turn whose start fell before the part read and work is still coming in.
+        if !sawTurnEvent, truncated, sawWork { summary.started = true }
         return summary
     }
 
