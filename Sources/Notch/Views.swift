@@ -111,17 +111,16 @@ struct WingsView: View {
                     ArtworkView(image: store.artwork, corner: 5).frame(width: 22, height: 22)
                 }
             }
-            // Inset from the rounded outer corners so the icons sit clearly inside the shape.
-            .padding(.leading, 8)
             .frame(width: NotchStore.wingWidth)
             Spacer(minLength: store.notchWidth)
             Group {
                 if !store.workingAgents.isEmpty {
                     // One grid per busy agent, left to right: Claude, Codex, Grok. More grids, smaller grids.
                     let count = store.workingAgents.count
-                    HStack(spacing: count > 2 ? 3 : 4) {
+                    // Widths 16.5 / 27.6 / 29.9 pt, leaving at least 6 pt each side of a 42 pt wing.
+                    HStack(spacing: count > 2 ? 2.5 : 4) {
                         ForEach(store.workingAgents.indices, id: \.self) { index in
-                            PixelGrid(state: .working, cell: [2.5, 2, 1.5][count - 1], gap: [1, 0.8, 0.5][count - 1],
+                            PixelGrid(state: .working, cell: [2.5, 1.8, 1.3][count - 1], gap: [1, 0.7, 0.45][count - 1],
                                       tint: store.workingAgents[index])
                         }
                     }
@@ -129,11 +128,13 @@ struct WingsView: View {
                     EqualizerBars()
                 }
             }
-            // Three grids get a wider inset and spill left toward the notch, away from the rounded corner.
-            .padding(.trailing, store.workingAgents.count > 2 ? 11 : 8)
-            .frame(width: NotchStore.wingWidth, alignment: .trailing)
+            // Centred between the hardware notch and the drawn edge, whatever the number of grids.
+            .frame(width: NotchStore.wingWidth)
         }
-        .frame(height: store.notchHeight)
+        // Exactly the visible shape: each wing is the gap between the hardware notch and the drawn edge,
+        // so centring in a wing centres in that gap. Without the fixed width the spacer stretched the
+        // wings under the corner flares, pushing everything 6 pt outward.
+        .frame(width: store.notchWidth + NotchStore.wingWidth * 2, height: store.notchHeight)
     }
 }
 
