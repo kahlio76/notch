@@ -8,6 +8,13 @@ signal(SIGPIPE, SIG_IGN)
 let answerTimeoutSeconds = 110
 
 var payload = FileHandle.standardInput.readDataToEndOfFile()
+// As Claude Code's status line command, pass its usage numbers on and print nothing.
+if CommandLine.arguments.contains("--statusline") {
+    guard var object = (try? JSONSerialization.jsonObject(with: payload)) as? [String: Any] else { exit(0) }
+    object["hook_event_name"] = "StatusLine"
+    guard let data = try? JSONSerialization.data(withJSONObject: object) else { exit(0) }
+    payload = data
+}
 let event = (try? JSONSerialization.jsonObject(with: payload) as? [String: Any])?["hook_event_name"] as? String
 // A raw newline can only be JSON whitespace, so this keeps the payload to one framed line.
 payload = Data(payload.map { $0 == 0x0A ? 0x20 : $0 }) + [0x0A]

@@ -411,18 +411,21 @@ struct AgentsCard: View {
             VStack(alignment: .leading, spacing: 0) {
                 AgentRow(icon: AgentIcon.claude, name: "Claude Code",
                          detail: claudeWorking ? session?.project ?? "" : "",
-                         line: claudeLine, working: claudeWorking, tint: PixelTint.claude)
+                         line: claudeLine, working: claudeWorking, tint: PixelTint.claude,
+                         usage: store.usage["Claude Code"])
                 Spacer(minLength: 0)
                 Divider().opacity(0.4)
                 Spacer(minLength: 0)
                 AgentRow(icon: AgentIcon.codex, name: "Codex",
                          detail: store.codex.working ? store.codex.project : "",
-                         line: store.codex.line, working: store.codex.working, tint: PixelTint.codex)
+                         line: store.codex.line, working: store.codex.working, tint: PixelTint.codex,
+                         usage: store.usage["Codex"])
                 Spacer(minLength: 0)
                 Divider().opacity(0.4)
                 Spacer(minLength: 0)
                 AgentRow(icon: AgentIcon.grok, name: "Grok Bot", detail: store.grok.working ? store.grok.bot : "",
-                         line: store.grok.line, working: store.grok.working, tint: PixelTint.grok(store.grok.color))
+                         line: store.grok.line, working: store.grok.working, tint: PixelTint.grok(store.grok.color),
+                         usage: store.usage["Grok Bot"])
             }
         }
     }
@@ -458,6 +461,7 @@ struct AgentRow: View {
     let line: String
     let working: Bool
     var tint: Color = PixelTint.claude
+    var usage: UsageReading? = nil
     @Environment(\.colorScheme) private var scheme
 
     var body: some View {
@@ -475,6 +479,7 @@ struct AgentRow: View {
             VStack(alignment: .leading, spacing: 1) {
                 HStack(spacing: 5) {
                     Text(name).font(.system(size: 11.5, weight: .semibold)).foregroundStyle(matte.primary)
+                        .layoutPriority(1)
                     if !detail.isEmpty {
                         Text(detail).font(.system(size: 10.5)).foregroundStyle(matte.tertiary)
                     }
@@ -483,13 +488,60 @@ struct AgentRow: View {
                         PixelGrid(state: .working, cell: 2, gap: 0.8, tint: tint)
                     }
                 }
-                Text(line).font(.system(size: 11)).foregroundStyle(working ? matte.secondary : matte.tertiary)
-                    .truncationMode(.tail)
-                    .help(line)
+                HStack(spacing: 8) {
+                    Text(line).font(.system(size: 11)).foregroundStyle(working ? matte.secondary : matte.tertiary)
+                        .truncationMode(.tail)
+                        .help(line)
+                    Spacer(minLength: 0)
+                    if let usage { UsageMeter(reading: usage.current()).layoutPriority(1) }
+                }
             }
             .lineLimit(1)
         }
         .frame(maxHeight: .infinity)
+    }
+}
+
+/// A thin bar of how much of the usage window is used, with the percent and when it resets.
+struct UsageMeter: View {
+    let reading: UsageReading
+    @Environment(\.colorScheme) private var scheme
+
+    var body: some View {
+        let matte = Matte(scheme: scheme)
+        let fraction = min(max(reading.percent / 100, 0), 1)
+        let color: Color = fraction >= 0.9 ? Color(red: 0.95, green: 0.33, blue: 0.3)
+            : fraction >= 0.7 ? Color(red: 0.98, green: 0.62, blue: 0.2) : Color(red: 0.2, green: 0.78, blue: 0.45)
+        HStack(spacing: 5) {
+            Capsule().fill(matte.tertiary.opacity(0.35))
+                .frame(width: 30, height: 4)
+                .overlay(alignment: .leading) { Capsule().fill(color).frame(width: max(30 * fraction, fraction > 0 ? 3 : 0)) }
+            Text(label).font(.system(size: 10, weight: .medium).monospacedDigit()).foregroundStyle(matte.tertiary)
+                .lineLimit(1).fixedSize()
+        }
+        .help(tooltip)
+    }
+
+    private var label: String {
+        let percent = "\(Int(reading.percent.rounded()))%"
+        guard let reset = reading.resetsAt else { return percent }
+        return percent + " · " + Self.short(reset)
+    }
+
+    private var tooltip: String {
+        let window = reading.window == "5h" ? "5-hour window" : "Weekly window"
+        let reset = reading.resetsAt.map { ", resets " + UsageService.describe($0) } ?? ""
+        return "\(window): \(Int(reading.percent.rounded()))% used" + reset
+    }
+
+    /// "8:43 PM" within the next day, else "Thursday 3 PM".
+    static func short(_ date: Date) -> String {
+        let time = DateFormatter()
+        time.dateFormat = Calendar.current.component(.minute, from: date) == 0 ? "h a" : "h:mm a"
+        if date.timeIntervalSinceNow < 86400 { return time.string(from: date) }
+        let day = DateFormatter()
+        day.dateFormat = "EEEE"
+        return day.string(from: date) + " " + time.string(from: date)
     }
 }
 
@@ -759,7 +811,7 @@ struct LimitCard: View {
     }
 }
 
-/// Claude finished: its icon, how long it took, and the start of its reply.
+/// Claude Code or Codex finished: its icon, how long it took, and the start of its reply.
 struct DoneCard: View {
     @ObservedObject var store: NotchStore
     @Environment(\.colorScheme) private var scheme
@@ -769,7 +821,7 @@ struct DoneCard: View {
         if let done = store.done {
             HStack(alignment: .top, spacing: 14) {
                 Group {
-                    if let icon = AgentIcon.claude {
+                    if let icon = AgentIcon.icon(for: done.agent) {
                         Image(nsImage: icon).resizable().interpolation(.high)
                     } else {
                         Image(systemName: "sparkle").font(.system(size: 22)).foregroundStyle(PixelTint.claude)
@@ -778,7 +830,7 @@ struct DoneCard: View {
                 .frame(width: 38, height: 38)
                 VStack(alignment: .leading, spacing: 3) {
                     HStack(spacing: 6) {
-                        Text("Claude Code").font(.system(size: 14, weight: .semibold)).foregroundStyle(matte.primary)
+                        Text(done.agent).font(.system(size: 14, weight: .semibold)).foregroundStyle(matte.primary)
                         Text(done.title).font(.system(size: 12)).foregroundStyle(matte.tertiary)
                     }
                     Text(done.preview).font(.system(size: 12)).foregroundStyle(matte.secondary)

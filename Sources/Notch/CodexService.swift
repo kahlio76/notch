@@ -1,4 +1,5 @@
 import AppKit
+import NotchCore
 
 /// Reads what Codex is doing from the rollout logs it writes to ~/.codex/sessions.
 /// Every few seconds it stats the newest logs and reads only the end of one that changed.
@@ -15,12 +16,18 @@ final class CodexService {
         var ended = false
         var line = ""
         var project = ""
+        /// From the closing task_complete: Codex's final message, the turn's length, and whether it hit a limit.
+        var finalMessage = ""
+        var seconds: Double?
+        var hitLimit = false
     }
 
     private let store: NotchStore
     private var timer: Timer?
     private let queue = DispatchQueue(label: "notch.codex", qos: .utility)
     private var parsed: [String: (date: Date, summary: Summary)] = [:]
+    /// Logs that were working at the last check, so a finished turn can be noticed.
+    private var wasWorking = Set<String>()
 
     init(store: NotchStore) {
         self.store = store
@@ -42,6 +49,8 @@ final class CodexService {
         let logs = recentLogs()
         var working: (Date, Summary)?
         var seen = Set<String>()
+        var nowWorking = Set<String>()
+        defer { wasWorking = nowWorking }
         for (path, date) in logs {
             seen.insert(path)
             let summary: Summary
@@ -53,6 +62,11 @@ final class CodexService {
             }
             let isWorking = !summary.ended && Date().timeIntervalSince(date) < Self.staleAfter
             if isWorking, working == nil || date > working!.0 { working = (date, summary) }
+            if isWorking {
+                nowWorking.insert(path)
+            } else if wasWorking.contains(path), summary.ended, !summary.hitLimit {
+                finished(summary)
+            }
         }
         parsed = parsed.filter { seen.contains($0.key) }
         if let (_, summary) = working {
@@ -110,8 +124,19 @@ final class CodexService {
                 summary.started = true
                 summary.ended = false
                 summary.line = "Thinking"
-            case ("event_msg", "task_complete"), ("event_msg", "turn_aborted"):
+            case ("event_msg", "task_complete"):
                 summary.ended = true
+                summary.finalMessage = payload["last_agent_message"] as? String ?? ""
+                let error = payload["error"] as? [String: Any]
+                summary.hitLimit = error?["codex_error_info"] as? String == "usage_limit_exceeded"
+                if let start = (payload["started_at"] as? NSNumber)?.doubleValue,
+                   let end = (payload["completed_at"] as? NSNumber)?.doubleValue {
+                    // Seconds, or milliseconds in some versions.
+                    summary.seconds = end > 1e12 ? (end - start) / 1000 : end - start
+                }
+            case ("event_msg", "turn_aborted"):
+                summary.ended = true
+                summary.hitLimit = true // stopped by you: no done banner
             case ("response_item", "message") where payload["role"] as? String == "assistant":
                 let content = payload["content"] as? [[String: Any]] ?? []
                 if let text = content.compactMap({ $0["text"] as? String }).last {
@@ -125,6 +150,15 @@ final class CodexService {
             }
         }
         return summary
+    }
+
+    /// A turn just ended: drop the done banner with the start of Codex's reply.
+    private func finished(_ summary: Summary) {
+        let preview = ClaudeEvent.preview(summary.finalMessage)
+        let title = summary.seconds.map(doneDuration) ?? "Done"
+        let banner = DoneBanner(agent: "Codex", title: title, preview: preview.isEmpty ? "Finished" : preview,
+                                meta: summary.project)
+        DispatchQueue.main.async { self.store.show(done: banner) }
     }
 
     private static func oneLine(_ text: String) -> String {

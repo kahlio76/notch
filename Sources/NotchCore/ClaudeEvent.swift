@@ -10,6 +10,8 @@ public struct ClaudeEvent {
     public let transcriptPath: String?
     /// Sent with Stop by newer Claude Code versions.
     public let lastAssistantMessage: String?
+    /// From the status line: Claude.ai usage windows ("five_hour", "seven_day").
+    public let rateLimits: [String: Any]
 
     public init?(json: Data) {
         guard let object = (try? JSONSerialization.jsonObject(with: json)) as? [String: Any],
@@ -21,6 +23,7 @@ public struct ClaudeEvent {
         toolInput = object["tool_input"] as? [String: Any] ?? [:]
         transcriptPath = object["transcript_path"] as? String
         lastAssistantMessage = object["last_assistant_message"] as? String
+        rateLimits = object["rate_limits"] as? [String: Any] ?? [:]
     }
 
     public var project: String { (cwd as NSString).lastPathComponent }
@@ -214,6 +217,59 @@ public struct ClaudeQuestion: Equatable {
 
     /// Several picks go back as one string, the way Claude Code's own prompt joins them.
     public static func answer(_ labels: [String]) -> String { labels.joined(separator: ", ") }
+}
+
+/// How much of an agent's usage window is used, and when it resets.
+public struct UsageReading: Equatable {
+    public var percent: Double
+    public var resetsAt: Date?
+    /// "5h" or "week".
+    public var window: String
+
+    public init(percent: Double, resetsAt: Date?, window: String) {
+        self.percent = percent
+        self.resetsAt = resetsAt
+        self.window = window
+    }
+
+    /// A window whose reset has passed counts as empty until fresh numbers arrive.
+    public func current(at now: Date = Date()) -> UsageReading {
+        guard let resetsAt, resetsAt <= now else { return self }
+        return UsageReading(percent: 0, resetsAt: nil, window: window)
+    }
+
+    /// The fuller of several windows, since that's the one that will run out first.
+    public static func binding(_ readings: [UsageReading], at now: Date = Date()) -> UsageReading? {
+        readings.map { $0.current(at: now) }.max { $0.percent < $1.percent }
+    }
+
+    /// Reads a reset time given as epoch seconds, epoch milliseconds, or ISO 8601.
+    public static func date(_ value: Any?) -> Date? {
+        if let number = value as? NSNumber {
+            let seconds = number.doubleValue > 1e12 ? number.doubleValue / 1000 : number.doubleValue
+            return Date(timeIntervalSince1970: seconds)
+        }
+        if let text = value as? String {
+            if let seconds = Double(text) { return date(NSNumber(value: seconds)) }
+            let formatter = ISO8601DateFormatter()
+            formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+            if let parsed = formatter.date(from: text) { return parsed }
+            formatter.formatOptions = [.withInternetDateTime]
+            return formatter.date(from: text)
+        }
+        return nil
+    }
+
+    /// Claude Code's status line `rate_limits`: five_hour / seven_day with used_percentage and resets_at.
+    public static func claude(_ limits: [String: Any]) -> UsageReading? {
+        let windows: [(String, String)] = [("five_hour", "5h"), ("seven_day", "week")]
+        let readings = windows.compactMap { key, label -> UsageReading? in
+            guard let window = limits[key] as? [String: Any],
+                  let used = ((window["used_percentage"] ?? window["utilization"]) as? NSNumber)?.doubleValue else { return nil }
+            return UsageReading(percent: used, resetsAt: date(window["resets_at"]), window: label)
+        }
+        return binding(readings)
+    }
 }
 
 /// Rough text measuring for sizing the question card before SwiftUI lays it out.

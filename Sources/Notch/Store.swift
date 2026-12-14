@@ -73,6 +73,8 @@ struct LimitBanner: Equatable {
 }
 
 struct DoneBanner: Equatable {
+    /// Which agent finished: "Claude Code" or "Codex".
+    var agent = "Claude Code"
     var title: String
     /// The start of Claude's final reply.
     var preview: String
@@ -125,6 +127,8 @@ final class NotchStore: ObservableObject {
     @Published var weather: WeatherNow?
     @Published var grok = GrokStatus()
     @Published var codex = CodexStatus()
+    /// Usage per agent name ("Claude Code", "Codex", "Grok Bot"), for the meters in the panel.
+    @Published var usage: [String: UsageReading] = [:]
     /// Set by the dismiss button, so the panel doesn't reopen until the mouse leaves the notch.
     var hoverSuppressed = false
 
@@ -284,6 +288,12 @@ final class NotchStore: ObservableObject {
     // MARK: Claude
 
     func handle(_ event: ClaudeEvent, preview: String? = nil) {
+        if event.name == "StatusLine" {
+            if let reading = UsageReading.claude(event.rateLimits), usage["Claude Code"] != reading {
+                usage["Claude Code"] = reading
+            }
+            return
+        }
         var session = sessions[event.sessionID] ?? ClaudeSession(project: event.project)
         session.lastEvent = Date()
         switch event.name {
@@ -341,7 +351,7 @@ final class NotchStore: ObservableObject {
         }
     }
 
-    private func show(done banner: DoneBanner) {
+    func show(done banner: DoneBanner) {
         done = banner
         doneTimer?.invalidate()
         doneTimer = Timer.scheduledTimer(withTimeInterval: 6, repeats: false) { [weak self] _ in self?.done = nil }

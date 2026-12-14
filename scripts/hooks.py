@@ -26,6 +26,15 @@ for event in EVENTS:
     else:
         hooks.pop(event, None)
 
+# The status line passes Claude's usage numbers to the notch and shows nothing itself.
+# An existing status line that isn't ours is left alone.
+STATUS = COMMAND + " --statusline"
+current = settings.get("statusLine", {}).get("command")
+if sys.argv[1] == "install" and current in (None, STATUS):
+    settings["statusLine"] = {"type": "command", "command": STATUS}
+elif sys.argv[1] != "install" and current == STATUS:
+    settings.pop("statusLine")
+
 backup = SETTINGS + ".before-notch"
 if not os.path.exists(backup):
     shutil.copy2(SETTINGS, backup)

@@ -25,6 +25,9 @@ enum Snapshot {
             store.sessions["s"] = ClaudeSession(project: "notch", startedAt: Date(), activity: "Editing Views.swift")
             store.grok = GrokStatus(running: true, working: false, line: "Idle")
             store.codex = CodexStatus(running: true, working: true, line: "Lean verified the cloning inequality", project: "lean-proofs")
+            store.usage = ["Claude Code": UsageReading(percent: 34, resetsAt: Date().addingTimeInterval(7200), window: "5h"),
+                           "Codex": UsageReading(percent: 78, resetsAt: Date().addingTimeInterval(3000), window: "5h"),
+                           "Grok Bot": UsageReading(percent: 15, resetsAt: Date().addingTimeInterval(4 * 86400), window: "week")]
             return store
         }
         var cases: [(String, NotchStore)] = []
@@ -51,6 +54,8 @@ enum Snapshot {
         cases.append(("question-long", long))
         let done = demo(); done.done = DoneBanner(title: "Done in 10 s", preview: "The agent icons now sit centred in the gap between the real notch and the drawn one, and they recentre whenever an agent starts or stops.", meta: "portfolio · 2 files changed")
         cases.append(("done", done))
+        let codexDone = demo(); codexDone.done = DoneBanner(agent: "Codex", title: "Done in 4 m", preview: "Lean verified the cloning inequality. It gives the bound we wanted for every graph with at least five vertices.", meta: "lean-proofs")
+        cases.append(("done-codex", codexDone))
         let alert = demo()
         let plist = try? PropertyListSerialization.data(fromPropertyList: ["app": "com.apple.mobilesms", "date": Date().timeIntervalSinceReferenceDate,
             "req": ["titl": "Sam", "body": "are we still on for dinner at 7? i can drive if you want"]], format: .binary, options: 0)

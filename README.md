@@ -10,6 +10,12 @@ another when that time passes. Claude's limit comes from the "You've hit your â€
 its transcripts, Codex's from the rate-limit windows in its rollout logs, and Grok's from its cached weekly
 usage. `Notch --usage` prints what each reader sees.
 
+The agents card shows a usage meter per agent: how much of the fuller window (5-hour or weekly) is used and
+when it resets. Codex and Grok numbers come from the same files. Claude Code only hands its percentage to a
+status line script, so the installer sets `notch-hook --statusline` as the status line (printing nothing) unless
+you already have one; the desktop app doesn't run status lines, so there Claude's meter only fills when a limit
+is hit. Codex also gets a done banner with the start of its final message when a task finishes.
+
 ```bash
 scripts/install.sh    # build, install to /Applications, add Claude Code hooks, launch
 scripts/uninstall.sh  # remove the app, its hooks and ~/.notch

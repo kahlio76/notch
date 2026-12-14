@@ -1,4 +1,5 @@
 import Foundation
+import NotchCore
 
 /// Watches Claude Code, Codex and Grok Bot for usage limits. Drops a banner when one runs out,
 /// and another when its reset time passes and it can be used again.
@@ -15,6 +16,8 @@ final class UsageService {
     private var claudeSeen: [String: Date] = [:]
     private var claudeLimit: Date?
     private var grokPath: String?
+    private var codexReading: UsageReading?
+    private var grokReading: UsageReading?
 
     init(store: NotchStore, watch: Bool = true) {
         self.store = store
@@ -42,6 +45,19 @@ final class UsageService {
                 }
             }
             self.firstPass = false
+            let readings = [Agent.codex.rawValue: self.codexReading, Agent.grok.rawValue: self.grokReading]
+            // Claude's percentage only comes from a terminal session's status line. When the
+            // desktop app is all that runs, a limit from the transcripts still fills its meter.
+            let claudeLimit = self.limitedUntil[.claude]
+            DispatchQueue.main.async {
+                for (agent, reading) in readings where self.store.usage[agent] != reading {
+                    self.store.usage[agent] = reading
+                }
+                let claude = self.store.usage[Agent.claude.rawValue]
+                if let claudeLimit, claude == nil || claude!.current().percent < 100 {
+                    self.store.usage[Agent.claude.rawValue] = UsageReading(percent: 100, resetsAt: claudeLimit, window: "5h")
+                }
+            }
         }
     }
 
@@ -49,9 +65,13 @@ final class UsageService {
     static func report() -> String {
         let service = UsageService(store: NotchStore(), watch: false)
         func show(_ date: Date?) -> String { date.map { "limited until \($0) (\(describe($0)))" } ?? "not limited" }
-        return ["Claude Code: " + show(service.claudeReset()),
-                "Codex: " + show(service.codexReset()),
-                "Grok Bot: " + show(service.grokReset())].joined(separator: "\n")
+        func meter(_ reading: UsageReading?) -> String {
+            reading.map { "; meter \(Int($0.percent.rounded()))% of \($0.window)" + ($0.resetsAt.map { ", resets \(describe($0))" } ?? "") } ?? ""
+        }
+        let claude = show(service.claudeReset()), codex = show(service.codexReset()), grok = show(service.grokReset())
+        return ["Claude Code: " + claude + " (percentage needs a terminal session's status line)",
+                "Codex: " + codex + meter(service.codexReading),
+                "Grok Bot: " + grok + meter(service.grokReading)].joined(separator: "\n")
     }
 
     private func post(_ banner: LimitBanner) {
@@ -84,6 +104,11 @@ final class UsageService {
                   let payload = object["payload"] as? [String: Any] else { continue }
             if let limits = (payload["rate_limits"] ?? (payload["info"] as? [String: Any])?["rate_limits"]) as? [String: Any] {
                 reset = nil
+                codexReading = UsageReading.binding([("primary", "5h"), ("secondary", "week")].compactMap { key, label in
+                    guard let window = limits[key] as? [String: Any],
+                          let used = (window["used_percent"] as? NSNumber)?.doubleValue else { return nil }
+                    return UsageReading(percent: used, resetsAt: UsageReading.date(window["resets_at"]), window: label)
+                })
                 for key in ["primary", "secondary"] {
                     guard let window = limits[key] as? [String: Any],
                           let used = (window["used_percent"] as? NSNumber)?.doubleValue, used >= 100,
@@ -152,6 +177,8 @@ final class UsageService {
               let next = (usage["nextResetMs"] as? NSNumber)?.doubleValue else { return nil }
         let used = (usage["percentUsed"] as? NSNumber)?.doubleValue ?? 0
         let refuses = usage["wouldRefuseSend"] as? Bool ?? false
+        grokReading = UsageReading(percent: refuses ? max(used, 100) : used,
+                                   resetsAt: Date(timeIntervalSince1970: next / 1000), window: "week")
         return refuses || used >= 100 ? Date(timeIntervalSince1970: next / 1000) : nil
     }
 
