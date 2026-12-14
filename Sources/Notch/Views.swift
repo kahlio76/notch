@@ -121,7 +121,7 @@ struct WingsView: View {
                     let count = store.workingAgents.count
                     HStack(spacing: count > 2 ? 3 : 4) {
                         ForEach(store.workingAgents.indices, id: \.self) { index in
-                            PixelGrid(state: .working, cell: [2.5, 2, 1.6][count - 1], gap: [1, 0.8, 0.6][count - 1],
+                            PixelGrid(state: .working, cell: [2.5, 2, 1.5][count - 1], gap: [1, 0.8, 0.5][count - 1],
                                       tint: store.workingAgents[index])
                         }
                     }
@@ -129,9 +129,9 @@ struct WingsView: View {
                     EqualizerBars()
                 }
             }
-            // Three grids need nearly the whole wing, so they take some of the corner inset back.
-            .padding(.trailing, store.workingAgents.count > 2 ? 4 : 8)
-            .frame(width: NotchStore.wingWidth)
+            // Three grids get a wider inset and spill left toward the notch, away from the rounded corner.
+            .padding(.trailing, store.workingAgents.count > 2 ? 11 : 8)
+            .frame(width: NotchStore.wingWidth, alignment: .trailing)
         }
         .frame(height: store.notchHeight)
     }
