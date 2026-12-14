@@ -56,7 +56,7 @@ enum Snapshot {
         nag.add(ApprovalRequest(id: UUID(), sessionID: "s", summary: "rm -rf ./build", project: "portfolio", respond: { _ in }, cancel: {}))
         nag.nagging = true
         cases.append(("request-nag", nag))
-        let done = demo(); done.done = DoneBanner(title: "Done in 10 s", preview: "The agent icons now sit centred in the gap between the real notch and the drawn one, and they recentre whenever an agent starts or stops.", meta: "portfolio · 2 files changed")
+        let done = demo(); done.done = DoneBanner(title: "Done in 10 s", preview: "The agent icons now sit centred in the gap between the real notch and the drawn one, and they recentre whenever an agent starts or stops.", meta: "portfolio · 2 files changed", jump: .app("com.anthropic.claudefordesktop"))
         cases.append(("done", done))
         let codexDone = demo(); codexDone.done = DoneBanner(agent: "Codex", title: "Done in 4 m", preview: "Lean verified the cloning inequality. It gives the bound we wanted for every graph with at least five vertices.", meta: "lean-proofs")
         cases.append(("done-codex", codexDone))

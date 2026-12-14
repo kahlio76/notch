@@ -218,7 +218,7 @@ final class NotchStore: ObservableObject {
             let row: CGFloat = question.hasLongDetail ? 52 : 38
             return CGSize(width: Self.panelWidth, height: notchHeight + 92 + extraLines + rows * (row + 8))
         case .alert: return CGSize(width: Self.panelWidth, height: notchHeight + 80)
-        case .done: return CGSize(width: Self.panelWidth, height: notchHeight + 92)
+        case .done: return CGSize(width: Self.panelWidth, height: notchHeight + 92 + (done?.jump == nil ? 0 : 40))
         case .limit: return CGSize(width: Self.panelWidth, height: notchHeight + 70)
         }
     }
@@ -361,6 +361,20 @@ final class NotchStore: ObservableObject {
             sessions[id]?.startedAt = nil
             sessions[id]?.activity = nil
         }
+    }
+
+    /// Keeps the done banner up while you type a reply.
+    func holdDone() { doneTimer?.invalidate() }
+
+    /// Copies the reply, opens the session it's for, and reminds you to paste it.
+    func sendReply(_ text: String) {
+        let reply = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !reply.isEmpty, let jump = done?.jump else { return }
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(reply, forType: .string)
+        dismissPanel()
+        open(jump)
+        show(peek: Peek(symbol: "doc.on.clipboard.fill", icon: nil, title: "Reply copied", detail: "⌘V, then Return"))
     }
 
     func show(done banner: DoneBanner) {

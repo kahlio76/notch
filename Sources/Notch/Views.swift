@@ -823,41 +823,71 @@ struct LimitCard: View {
 struct DoneCard: View {
     @ObservedObject var store: NotchStore
     @Environment(\.colorScheme) private var scheme
+    @State private var reply = ""
+    @FocusState private var typing: Bool
 
     var body: some View {
         let matte = Matte(scheme: scheme)
         if let done = store.done {
-            HStack(alignment: .top, spacing: 14) {
-                Group {
-                    if let icon = AgentIcon.icon(for: done.agent) {
-                        Image(nsImage: icon).resizable().interpolation(.high)
-                    } else {
-                        Image(systemName: "sparkle").font(.system(size: 22)).foregroundStyle(PixelTint.claude)
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(alignment: .top, spacing: 14) {
+                    // Clicking the icon or text opens the session.
+                    HStack(alignment: .top, spacing: 14) {
+                        Group {
+                            if let icon = AgentIcon.icon(for: done.agent) {
+                                Image(nsImage: icon).resizable().interpolation(.high)
+                            } else {
+                                Image(systemName: "sparkle").font(.system(size: 22)).foregroundStyle(PixelTint.claude)
+                            }
+                        }
+                        .frame(width: 38, height: 38)
+                        VStack(alignment: .leading, spacing: 3) {
+                            HStack(spacing: 6) {
+                                Text(done.agent).font(.system(size: 14, weight: .semibold)).foregroundStyle(matte.primary)
+                                Text(done.title).font(.system(size: 12)).foregroundStyle(matte.tertiary)
+                            }
+                            Text(done.preview).font(.system(size: 12)).foregroundStyle(matte.secondary)
+                                .lineLimit(2).truncationMode(.tail)
+                                .fixedSize(horizontal: false, vertical: true)
+                            Text(done.meta).font(.system(size: 11)).foregroundStyle(matte.tertiary).lineLimit(1)
+                        }
+                        Spacer(minLength: 0)
                     }
-                }
-                .frame(width: 38, height: 38)
-                VStack(alignment: .leading, spacing: 3) {
-                    HStack(spacing: 6) {
-                        Text(done.agent).font(.system(size: 14, weight: .semibold)).foregroundStyle(matte.primary)
-                        Text(done.title).font(.system(size: 12)).foregroundStyle(matte.tertiary)
+                    .contentShape(Rectangle())
+                    .onTapGesture { store.openDone() }
+                    .help(done.jump == nil ? "" : "Open this session")
+                    Button { store.dismissPanel() } label: {
+                        Image(systemName: "xmark").font(.system(size: 10, weight: .bold)).foregroundStyle(matte.tertiary)
+                            .frame(width: 22, height: 22).background(Circle().fill(matte.card))
                     }
-                    Text(done.preview).font(.system(size: 12)).foregroundStyle(matte.secondary)
-                        .lineLimit(2).truncationMode(.tail)
-                        .fixedSize(horizontal: false, vertical: true)
-                    Text(done.meta).font(.system(size: 11)).foregroundStyle(matte.tertiary).lineLimit(1)
+                    .buttonStyle(.plain)
                 }
-                Spacer(minLength: 0)
-                Button { store.dismissPanel() } label: {
-                    Image(systemName: "xmark").font(.system(size: 10, weight: .bold)).foregroundStyle(matte.tertiary)
-                        .frame(width: 22, height: 22).background(Circle().fill(matte.card))
+                if done.jump != nil {
+                    // Copy-and-jump: Claude takes no text from outside into an open session, so the
+                    // reply goes on the clipboard and the session opens, ready for ⌘V and Return.
+                    HStack(spacing: 8) {
+                        Image(systemName: "arrowshape.turn.up.left.fill").font(.system(size: 10))
+                            .foregroundStyle(matte.tertiary)
+                        TextField("Reply to \(done.agent)…", text: $reply)
+                            .textFieldStyle(.plain)
+                            .font(.system(size: 12))
+                            .foregroundStyle(matte.primary)
+                            .focused($typing)
+                            .onSubmit { store.sendReply(reply); reply = "" }
+                            .onExitCommand { store.dismissPanel() }
+                        if !reply.isEmpty {
+                            Text("↩ copy & open").font(.system(size: 10)).foregroundStyle(matte.tertiary)
+                        }
+                    }
+                    .padding(.horizontal, 11)
+                    .frame(height: 30)
+                    .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(matte.card))
+                    .padding(.leading, 52)
+                    .onChange(of: typing) { _, now in if now { store.holdDone() } }
                 }
-                .buttonStyle(.plain)
             }
             .padding(.horizontal, 8)
             .padding(.top, 8)
-            .contentShape(Rectangle())
-            .onTapGesture { store.openDone() }
-            .help(done.jump == nil ? "" : "Open this session")
         }
     }
 }
