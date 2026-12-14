@@ -84,8 +84,9 @@ final class NotchWindowController {
     private func readScreen() {
         let screen = self.screen
         if let left = screen.auxiliaryTopLeftArea, let right = screen.auxiliaryTopRightArea, screen.safeAreaInsets.top > 0 {
-            store.notchWidth = screen.frame.width - left.width - right.width
-            store.notchHeight = screen.safeAreaInsets.top
+            // A hair bigger than the real notch, so no sliver of it shows past the drawn edge.
+            store.notchWidth = screen.frame.width - left.width - right.width + 2
+            store.notchHeight = screen.safeAreaInsets.top + 1.5
         } else {
             // A display with no notch gets a drawn one the height of its menu bar.
             store.notchWidth = 185
