@@ -19,9 +19,11 @@ final class GrokService {
     private let store: NotchStore
     private var timer: Timer?
     private let queue = DispatchQueue(label: "notch.grok", qos: .utility)
-    private var parsedPath = ""
-    private var parsedDate = Date.distantPast
-    private var summary = Summary()
+    /// Parsed transcripts, keyed by path, kept until the file changes.
+    private var parsed: [String: (date: Date, summary: Summary)] = [:]
+    /// Bot id → (name, avatar colour id), from the sidebar roster.
+    private var roster: [String: (name: String, color: String)] = [:]
+    private var rosterDate = Date.distantPast
 
     init(store: NotchStore) {
         self.store = store
@@ -34,46 +36,77 @@ final class GrokService {
         queue.async { [weak self] in
             guard let self else { return }
             let running = !NSRunningApplication.runningApplications(withBundleIdentifier: Self.bundleID).isEmpty
-            if running { self.readTranscriptIfChanged() }
-            let status = self.status(running: running)
+            let status = running ? self.status() : GrokStatus(running: false, working: false, line: "Not open")
             DispatchQueue.main.async { if self.store.grok != status { self.store.grok = status } }
         }
     }
 
-    private func status(running: Bool) -> GrokStatus {
-        guard running else { return GrokStatus(running: false, working: false, line: "Not open") }
+    /// The most recently active working bot, if any.
+    private func status() -> GrokStatus {
+        let (transcripts, rosterFile) = files()
+        if let rosterFile, rosterFile.date != rosterDate { readRoster(rosterFile.path); rosterDate = rosterFile.date }
         let now = Date().timeIntervalSince1970 * 1000
-        let latest = max(summary.lastUser, summary.lastBot)
-        let awaitingReply = summary.lastUser > summary.lastBot && now - summary.lastUser < Self.replyWindow * 1000
-        let busy = latest > 0 && now - latest < Self.busyWindow * 1000
-        guard awaitingReply || busy else { return GrokStatus(running: true, working: false, line: "Idle") }
-        let line = summary.lastBot >= summary.lastUser && !summary.lastBotText.isEmpty ? summary.lastBotText : "Thinking"
-        return GrokStatus(running: true, working: true, line: line)
+        var best: (latest: Double, status: GrokStatus)?
+        var seen = Set<String>()
+        for file in transcripts where Date().timeIntervalSince(file.date) < Self.replyWindow {
+            seen.insert(file.path)
+            let summary: Summary
+            if let cached = parsed[file.path], cached.date == file.date {
+                summary = cached.summary
+            } else {
+                summary = read(file.path)
+                parsed[file.path] = (file.date, summary)
+            }
+            let latest = max(summary.lastUser, summary.lastBot)
+            let awaitingReply = summary.lastUser > summary.lastBot && now - summary.lastUser < Self.replyWindow * 1000
+            let busy = latest > 0 && now - latest < Self.busyWindow * 1000
+            guard awaitingReply || busy, best == nil || latest > best!.latest else { continue }
+            let line = summary.lastBot >= summary.lastUser && !summary.lastBotText.isEmpty ? summary.lastBotText : "Thinking"
+            let bot = roster[file.agentID]
+            best = (latest, GrokStatus(running: true, working: true, line: line, bot: bot?.name ?? "",
+                                       color: bot?.color ?? ""))
+        }
+        parsed = parsed.filter { seen.contains($0.key) }
+        return best?.status ?? GrokStatus(running: true, working: false, line: "Idle")
     }
 
-    /// The newest transcript file, found by decoding the base32 file names.
-    private func newestTranscript() -> (path: String, date: Date)? {
+    /// Every transcript (with the bot it belongs to) and the roster, found by decoding the base32 file names.
+    private func files() -> ([(path: String, date: Date, agentID: String)], (path: String, date: Date)?) {
         let manager = FileManager.default
-        guard let names = try? manager.contentsOfDirectory(atPath: Self.folder) else { return nil }
-        var best: (String, Date)?
+        guard let names = try? manager.contentsOfDirectory(atPath: Self.folder) else { return ([], nil) }
+        var transcripts: [(String, Date, String)] = []
+        var roster: (String, Date)?
         for name in names where name.hasSuffix(".blob") {
-            guard let key = base32Decode(String(name.dropLast(5))), key.contains(".transcript.replicas.") else { continue }
+            guard let key = base32Decode(String(name.dropLast(5))) else { continue }
             let path = Self.folder + "/" + name
             guard let date = (try? manager.attributesOfItem(atPath: path))?[.modificationDate] as? Date else { continue }
-            if best == nil || date > best!.1 { best = (path, date) }
+            if let range = key.range(of: ".transcript.replicas.") {
+                transcripts.append((path, date, String(key[range.upperBound...])))
+            } else if key.hasSuffix(".roster.last-roster") {
+                roster = (path, date)
+            }
         }
-        return best
+        return (transcripts, roster)
     }
 
-    private func readTranscriptIfChanged() {
-        guard let (path, date) = newestTranscript(), path != parsedPath || date != parsedDate else { return }
-        parsedPath = path
-        parsedDate = date
+    private func readRoster(_ path: String) {
+        guard let data = FileManager.default.contents(atPath: path),
+              let root = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
+              let rows = (root["value"] as? [String: Any])?["rows"] as? [[String: Any]] else { return }
+        var next: [String: (String, String)] = [:]
+        for row in rows {
+            guard let id = row["id"] as? String else { continue }
+            next[id] = (row["name"] as? String ?? "", row["avatarColor"] as? String ?? "")
+        }
+        roster = next
+    }
+
+    private func read(_ path: String) -> Summary {
+        var next = Summary()
         guard let data = FileManager.default.contents(atPath: path),
               let root = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
               let value = root["value"] as? [String: Any],
-              let entries = value["entries"] as? [[String: Any]] else { return }
-        var next = Summary()
+              let entries = value["entries"] as? [[String: Any]] else { return next }
         for entry in entries {
             let time = (entry["timestampMs"] as? NSNumber)?.doubleValue ?? 0
             switch entry["kind"] as? String {
@@ -90,7 +123,7 @@ final class GrokService {
                 break
             }
         }
-        summary = next
+        return next
     }
 
     private static func oneLine(_ text: String) -> String {

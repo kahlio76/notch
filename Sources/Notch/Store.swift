@@ -1,5 +1,6 @@
 import AppKit
 import Combine
+import SwiftUI
 import NotchCore
 
 enum Surface: Equatable { case idle, wings, peek, widgets, request, alert, done }
@@ -50,6 +51,9 @@ struct GrokStatus: Equatable {
     var running = false
     var working = false
     var line = ""
+    /// The bot that's working, and its avatar colour id from Grok Bot (e.g. "orange").
+    var bot = ""
+    var color = ""
 }
 
 /// What Codex is up to, read from its rollout logs.
@@ -126,6 +130,15 @@ final class NotchStore: ObservableObject {
 
     var claudeWorking: Bool { sessions.values.contains { $0.working } }
 
+    /// Grid colours for each busy agent, in the order the compact notch shows them.
+    var workingAgents: [Color] {
+        var tints: [Color] = []
+        if claudeWorking { tints.append(PixelTint.claude) }
+        if codex.working { tints.append(PixelTint.codex) }
+        if grok.working { tints.append(PixelTint.grok(grok.color)) }
+        return tints
+    }
+
     /// The session to show in the panel: the most recently active working one, else the latest.
     var currentSession: ClaudeSession? {
         sessions.values.max { ($0.working ? 1 : 0, $0.lastEvent) < ($1.working ? 1 : 0, $1.lastEvent) }
@@ -153,7 +166,7 @@ final class NotchStore: ObservableObject {
         if alert != nil { return .alert }
         if done != nil { return .done }
         if peek != nil { return .peek }
-        if claudeWorking || codex.working || (track != nil && isPlaying) { return .wings }
+        if !workingAgents.isEmpty || (track != nil && isPlaying) { return .wings }
         return .idle
     }
 

@@ -56,6 +56,9 @@ enum Snapshot {
         let solo = demo(); solo.codex = CodexStatus(running: true, working: false, line: "Idle")
         solo.sessions["s"] = ClaudeSession(project: "x", startedAt: Date())
         cases.append(("wings-claude-only", solo))
+        let three = demo(); three.sessions["s"] = ClaudeSession(project: "x", startedAt: Date())
+        three.grok = GrokStatus(running: true, working: true, line: "Logging the paninis", bot: "Dietition", color: "orange")
+        cases.append(("wings-three", three))
 
         for (name, store) in cases {
             for (schemeName, scheme) in [("dark", ColorScheme.dark)] {

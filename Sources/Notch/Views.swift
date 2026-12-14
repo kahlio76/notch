@@ -116,21 +116,21 @@ struct WingsView: View {
             .frame(width: NotchStore.wingWidth)
             Spacer(minLength: store.notchWidth)
             Group {
-                if store.claudeWorking && store.codex.working {
-                    // Both busy: two smaller grids side by side, Claude on the left.
-                    HStack(spacing: 4) {
-                        PixelGrid(state: .working, cell: 2, gap: 0.8, tint: .claude)
-                        PixelGrid(state: .working, cell: 2, gap: 0.8, tint: .codex)
+                if !store.workingAgents.isEmpty {
+                    // One grid per busy agent, left to right: Claude, Codex, Grok. More grids, smaller grids.
+                    let count = store.workingAgents.count
+                    HStack(spacing: count > 2 ? 3 : 4) {
+                        ForEach(store.workingAgents.indices, id: \.self) { index in
+                            PixelGrid(state: .working, cell: [2.5, 2, 1.6][count - 1], gap: [1, 0.8, 0.6][count - 1],
+                                      tint: store.workingAgents[index])
+                        }
                     }
-                } else if store.claudeWorking {
-                    PixelGrid(state: .working, cell: 2.5, gap: 1, tint: .claude)
-                } else if store.codex.working {
-                    PixelGrid(state: .working, cell: 2.5, gap: 1, tint: .codex)
                 } else if store.isPlaying {
                     EqualizerBars()
                 }
             }
-            .padding(.trailing, 8)
+            // Three grids need nearly the whole wing, so they take some of the corner inset back.
+            .padding(.trailing, store.workingAgents.count > 2 ? 4 : 8)
             .frame(width: NotchStore.wingWidth)
         }
         .frame(height: store.notchHeight)
@@ -408,18 +408,18 @@ struct AgentsCard: View {
             VStack(alignment: .leading, spacing: 0) {
                 AgentRow(icon: AgentIcon.claude, name: "Claude Code",
                          detail: claudeWorking ? session?.project ?? "" : "",
-                         line: claudeLine, working: claudeWorking, tint: .claude)
+                         line: claudeLine, working: claudeWorking, tint: PixelTint.claude)
                 Spacer(minLength: 0)
                 Divider().opacity(0.4)
                 Spacer(minLength: 0)
                 AgentRow(icon: AgentIcon.codex, name: "Codex",
                          detail: store.codex.working ? store.codex.project : "",
-                         line: store.codex.line, working: store.codex.working, tint: .codex)
+                         line: store.codex.line, working: store.codex.working, tint: PixelTint.codex)
                 Spacer(minLength: 0)
                 Divider().opacity(0.4)
                 Spacer(minLength: 0)
-                AgentRow(icon: AgentIcon.grok, name: "Grok Bot", detail: "",
-                         line: store.grok.line, working: store.grok.working)
+                AgentRow(icon: AgentIcon.grok, name: "Grok Bot", detail: store.grok.working ? store.grok.bot : "",
+                         line: store.grok.line, working: store.grok.working, tint: PixelTint.grok(store.grok.color))
             }
         }
     }
@@ -446,7 +446,7 @@ struct AgentRow: View {
     let detail: String
     let line: String
     let working: Bool
-    var tint: PixelTint = .claude
+    var tint: Color = PixelTint.claude
     @Environment(\.colorScheme) private var scheme
 
     var body: some View {
@@ -728,14 +728,21 @@ struct DoneCard: View {
 
 enum PixelState { case working, waiting, done }
 
-/// Whose grid it is: orange for Claude Code, white for Codex.
+/// Grid colours: orange for Claude Code, white for Codex, and a Grok bot's own avatar colour.
 enum PixelTint {
-    case claude, codex
-    var color: Color {
-        switch self {
-        case .claude: return Color(red: 0.85, green: 0.47, blue: 0.34)
-        case .codex: return .white
-        }
+    static let claude = Color(red: 0.85, green: 0.47, blue: 0.34)
+    static let codex = Color.white
+
+    /// Grok Bot's avatar palette. Black bots get light gray: the notch is black, and white is Codex.
+    static func grok(_ id: String) -> Color {
+        let hex: [String: UInt32] = [
+            "black": 0xC4C4C4, "brown": 0x936439, "red": 0xFF263C, "orange": 0xFF6700, "yellow": 0xFF9800,
+            "lemon": 0xFFD400, "green": 0x00C972, "cyan": 0x00BCA6, "blue": 0x1084FE, "violet": 0x9159FE,
+            "magenta": 0xFF309B, "gray": 0x777777,
+        ]
+        let value = hex[id] ?? 0xC4C4C4
+        return Color(red: Double(value >> 16 & 0xFF) / 255, green: Double(value >> 8 & 0xFF) / 255,
+                     blue: Double(value & 0xFF) / 255)
     }
 }
 
@@ -743,7 +750,7 @@ struct PixelGrid: View {
     let state: PixelState
     let cell: CGFloat
     let gap: CGFloat
-    var tint: PixelTint = .claude
+    var tint: Color = PixelTint.claude
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: state == .done ? 60 : 0.11)) { context in
@@ -776,7 +783,7 @@ struct PixelGrid: View {
             let ring = [(0,0),(0,1),(0,2),(0,3),(0,4),(1,4),(2,4),(3,4),(4,4),(4,3),(4,2),(4,1),(4,0),(3,0),(2,0),(1,0)]
             if let position = ring.firstIndex(where: { $0 == (row, column) }) {
                 let distance = (tick - position + 160) % ring.count
-                return distance < 5 ? (tint.color, 1 - Double(distance) * 0.18) : (Color.gray, 0.28)
+                return distance < 5 ? (tint, 1 - Double(distance) * 0.18) : (Color.gray, 0.28)
             }
             return (Color.gray, 0.16)
         }
