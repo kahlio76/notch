@@ -190,4 +190,19 @@ final class NotchCoreTests: XCTestCase {
         XCTAssertEqual(QuestionLayout.lines(String(repeating: "word ", count: 20), perLine: 48, max: 4), 3)
         XCTAssertEqual(QuestionLayout.lines(String(repeating: "word ", count: 200), perLine: 48, max: 4), 4)
     }
+
+    func testClaudeUsageReading() {
+        let future = Date().timeIntervalSince1970 + 3600
+        let limits: [String: Any] = [
+            "five_hour": ["used_percentage": 34, "resets_at": future],
+            "seven_day": ["used_percentage": 61, "resets_at": "2030-01-01T00:00:00Z"],
+        ]
+        let reading = UsageReading.claude(limits)
+        XCTAssertEqual(reading?.percent, 61)
+        XCTAssertEqual(reading?.window, "week")
+        // A window that already reset reads as empty.
+        let past = UsageReading(percent: 90, resetsAt: Date(timeIntervalSinceNow: -5), window: "5h")
+        XCTAssertEqual(past.current().percent, 0)
+        XCTAssertEqual(UsageReading.date(NSNumber(value: 1_797_237_156_000))?.timeIntervalSince1970, 1_797_237_156)
+    }
 }
