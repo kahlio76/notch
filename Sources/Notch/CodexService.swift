@@ -108,10 +108,15 @@ final class CodexService {
         guard let handle = FileHandle(forReadingAtPath: path) else { return summary }
         defer { try? handle.close() }
         // The first line holds the session's folder.
-        if let head = try? handle.read(upToCount: 64 * 1024), let text = String(data: head, encoding: .utf8),
-           let range = text.range(of: #""cwd":"([^"]*)""#, options: .regularExpression) {
-            let cwd = text[range].dropFirst(7).dropLast()
-            summary.project = (String(cwd) as NSString).lastPathComponent
+        if let head = try? handle.read(upToCount: 64 * 1024), let text = String(data: head, encoding: .utf8) {
+            let meta = text.prefix { $0 != "\n" }
+            // Helper threads Codex starts inside a turn (e.g. the "guardian" that reviews risky commands)
+            // log their own start and finish; only the main thread's turn counts.
+            if meta.contains(#""parent_thread_id":""#) || meta.contains(#""subagent""#) { return summary }
+            if let range = meta.range(of: #""cwd":"([^"]*)""#, options: .regularExpression) {
+                let cwd = meta[range].dropFirst(7).dropLast()
+                summary.project = (String(cwd) as NSString).lastPathComponent
+            }
         }
         guard let end = try? handle.seekToEnd() else { return summary }
         try? handle.seek(toOffset: end > UInt64(Self.tailBytes) ? end - UInt64(Self.tailBytes) : 0)
