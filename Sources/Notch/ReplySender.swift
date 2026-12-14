@@ -5,6 +5,9 @@ import NotchCore
 /// Presses Cmd-V and Return in the session the notch just opened. Needs Accessibility permission,
 /// and only types once the expected app is frontmost, so a reply can't land in another window.
 enum ReplySender {
+    /// The last reply failed for lack of Accessibility permission.
+    static var needsPermission = false
+
     /// The app a jump target opens in.
     static func bundleID(for target: JumpTarget) -> String? {
         switch target {
@@ -40,8 +43,16 @@ enum ReplySender {
         }
         log("reply for \(target): trusted=\(AXIsProcessTrusted()) front=\(NSWorkspace.shared.frontmostApplication?.bundleIdentifier ?? "?")")
         // Asks once for Accessibility; until it's granted, the reply stays on the clipboard.
-        let options = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary
-        guard AXIsProcessTrustedWithOptions(options), let app = bundleID(for: target) else { return done(false) }
+        guard AXIsProcessTrusted() else {
+            log("no Accessibility permission: opening its Settings page")
+            if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility") {
+                NSWorkspace.shared.open(url)
+            }
+            needsPermission = true
+            return done(false)
+        }
+        needsPermission = false
+        guard let app = bundleID(for: target) else { return done(false) }
         waitForFront(app, tries: 20) { front in
             log("waiting for \(app): \(front ? "in front" : "never came forward, front is \(NSWorkspace.shared.frontmostApplication?.bundleIdentifier ?? "?")")")
             guard front else { return done(false) }

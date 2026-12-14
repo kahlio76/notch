@@ -394,9 +394,15 @@ final class NotchStore: ObservableObject {
         dismissPanel()
         open(jump)
         ReplySender.send(to: jump) { [weak self] sent in
-            self?.show(peek: sent
-                ? Peek(symbol: "paperplane.fill", icon: nil, title: "Reply sent", detail: "")
-                : Peek(symbol: "doc.on.clipboard.fill", icon: nil, title: "Reply copied", detail: "⌘V, then Return"))
+            let peek: Peek
+            if sent {
+                peek = Peek(symbol: "paperplane.fill", icon: nil, title: "Reply sent", detail: "")
+            } else if ReplySender.needsPermission {
+                peek = Peek(symbol: "lock.fill", icon: nil, title: "Turn on Notch in Accessibility", detail: "Reply copied: ⌘V")
+            } else {
+                peek = Peek(symbol: "doc.on.clipboard.fill", icon: nil, title: "Reply copied", detail: "⌘V, then Return")
+            }
+            self?.show(peek: peek)
         }
     }
 
