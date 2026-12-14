@@ -383,7 +383,9 @@ final class NotchStore: ObservableObject {
         }
     }
 
-    /// Copies the reply, opens the session it's for, and reminds you to paste it.
+    /// Copies the reply, opens the session it's for, then pastes and sends it there.
+    /// Typing only happens once the session's app is in front; otherwise the reply stays on the
+    /// clipboard and a peek says to paste it.
     func sendReply(_ text: String) {
         let reply = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !reply.isEmpty, let jump = done?.jump else { return }
@@ -391,7 +393,11 @@ final class NotchStore: ObservableObject {
         NSPasteboard.general.setString(reply, forType: .string)
         dismissPanel()
         open(jump)
-        show(peek: Peek(symbol: "doc.on.clipboard.fill", icon: nil, title: "Reply copied", detail: "⌘V, then Return"))
+        ReplySender.send(to: jump) { [weak self] sent in
+            self?.show(peek: sent
+                ? Peek(symbol: "paperplane.fill", icon: nil, title: "Reply sent", detail: "")
+                : Peek(symbol: "doc.on.clipboard.fill", icon: nil, title: "Reply copied", detail: "⌘V, then Return"))
+        }
     }
 
     func show(done banner: DoneBanner) {
