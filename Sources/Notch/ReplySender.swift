@@ -18,15 +18,37 @@ enum ReplySender {
         }
     }
 
-    static func send(to target: JumpTarget, done: @escaping (Bool) -> Void) {
+    /// Each step goes to ~/.notch/reply.log, so a reply that didn't send can be traced.
+    static func log(_ message: String) {
+        let path = Config.directory + "/reply.log"
+        let formatter = DateFormatter()
+        formatter.dateFormat = "yyyy-MM-dd HH:mm:ss.SSS"
+        let line = "\(formatter.string(from: Date())) \(message)\n"
+        if !FileManager.default.fileExists(atPath: path) {
+            FileManager.default.createFile(atPath: path, contents: nil, attributes: [.posixPermissions: 0o600])
+        }
+        guard let handle = FileHandle(forWritingAtPath: path) else { return }
+        handle.seekToEndOfFile()
+        handle.write(Data(line.utf8))
+        try? handle.close()
+    }
+
+    static func send(to target: JumpTarget, done finish: @escaping (Bool) -> Void) {
+        let done: (Bool) -> Void = { sent in
+            log(sent ? "sent" : "not sent, left on clipboard")
+            finish(sent)
+        }
+        log("reply for \(target): trusted=\(AXIsProcessTrusted()) front=\(NSWorkspace.shared.frontmostApplication?.bundleIdentifier ?? "?")")
         // Asks once for Accessibility; until it's granted, the reply stays on the clipboard.
         let options = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary
         guard AXIsProcessTrustedWithOptions(options), let app = bundleID(for: target) else { return done(false) }
         waitForFront(app, tries: 20) { front in
+            log("waiting for \(app): \(front ? "in front" : "never came forward, front is \(NSWorkspace.shared.frontmostApplication?.bundleIdentifier ?? "?")")")
             guard front else { return done(false) }
             // Give the session a moment to load and focus its message box.
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.7) {
                 guard NSWorkspace.shared.frontmostApplication?.bundleIdentifier == app else { return done(false) }
+                log("pressing Cmd-V")
                 press(9, flags: .maskCommand) // V
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
                     guard NSWorkspace.shared.frontmostApplication?.bundleIdentifier == app else { return done(false) }
