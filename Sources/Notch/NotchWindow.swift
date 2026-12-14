@@ -133,6 +133,14 @@ final class NotchWindowController {
         let size = store.surfaceSize
         let shape = NSRect(x: screen.midX - size.width / 2, y: screen.maxY - size.height,
                            width: size.width, height: size.height + 2)
+        // A banner (done, limit, notification) stays put under the mouse instead of giving way to the
+        // hover panel, so its buttons and reply box can be used; the done banner also holds still.
+        let banner = [.alert, .limit, .done].contains(store.surface)
+        if banner, !store.hovering {
+            store.bannerHovered(shape.insetBy(dx: -14, dy: -14).contains(mouse))
+            cancelHover()
+            return
+        }
         if store.hovering || store.surface == .request {
             let inside = shape.insetBy(dx: -14, dy: -14).contains(mouse)
             if inside {

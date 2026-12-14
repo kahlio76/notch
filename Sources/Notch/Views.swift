@@ -883,7 +883,10 @@ struct DoneCard: View {
                     .frame(height: 30)
                     .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(matte.card))
                     .padding(.leading, 52)
-                    .onChange(of: typing) { _, now in if now { store.holdDone() } }
+                    .onChange(of: typing) { _, now in
+                        store.replying = now
+                        if now { store.holdDone() }
+                    }
                 }
             }
             .padding(.horizontal, 8)

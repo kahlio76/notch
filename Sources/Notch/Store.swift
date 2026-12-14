@@ -366,6 +366,23 @@ final class NotchStore: ObservableObject {
     /// Keeps the done banner up while you type a reply.
     func holdDone() { doneTimer?.invalidate() }
 
+    /// True while the reply box has the cursor.
+    var replying = false
+    private var bannerUnderMouse = false
+
+    /// The mouse moved onto or off a banner: the done banner waits while it's under the mouse
+    /// or being replied to, and closes a few seconds after the mouse leaves.
+    func bannerHovered(_ inside: Bool) {
+        guard inside != bannerUnderMouse else { return }
+        bannerUnderMouse = inside
+        guard done != nil else { return }
+        if inside || replying {
+            holdDone()
+        } else {
+            doneTimer = Timer.scheduledTimer(withTimeInterval: 4, repeats: false) { [weak self] _ in self?.done = nil }
+        }
+    }
+
     /// Copies the reply, opens the session it's for, and reminds you to paste it.
     func sendReply(_ text: String) {
         let reply = text.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -379,6 +396,8 @@ final class NotchStore: ObservableObject {
 
     func show(done banner: DoneBanner) {
         done = banner
+        replying = false
+        bannerUnderMouse = false
         doneTimer?.invalidate()
         doneTimer = Timer.scheduledTimer(withTimeInterval: 6, repeats: false) { [weak self] _ in self?.done = nil }
     }
