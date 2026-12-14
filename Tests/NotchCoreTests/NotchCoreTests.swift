@@ -155,4 +155,33 @@ final class NotchCoreTests: XCTestCase {
         XCTAssertNil(SystemNotification(id: 9, plist: try notificationPlist([:])))
         XCTAssertNil(SystemNotification(id: 10, plist: Data("junk".utf8)))
     }
+
+    func testResultPreview() {
+        let reply = """
+        ## Summary
+
+        The agent icons now sit **centred** in the gap; see [Views.swift](Sources/Views.swift:12).
+        - It's installed and `pushed`.
+
+        | a | b |
+        """
+        XCTAssertEqual(ClaudeEvent.preview(reply),
+                       "The agent icons now sit centred in the gap; see Views.swift. It's installed and pushed.")
+        XCTAssertEqual(ClaudeEvent.preview("```\ncode\n```\n1. First step"), "First step")
+        let json = #"{"hook_event_name":"Stop","session_id":"s","cwd":"/a","last_assistant_message":"**Done.** All good"}"#
+        XCTAssertEqual(ClaudeEvent(json: Data(json.utf8))?.resultPreview, "Done. All good")
+    }
+
+    func testLastReplyInTranscript() throws {
+        let path = NSTemporaryDirectory() + "notch-transcript-\(UUID()).jsonl"
+        let lines = [
+            #"{"type":"assistant","message":{"content":[{"type":"text","text":"First answer"}]}}"#,
+            #"{"type":"assistant","message":{"content":[{"type":"text","text":"Final answer"},{"type":"tool_use"}]}}"#,
+            #"{"type":"assistant","message":{"content":[{"type":"tool_use"}]}}"#,
+            #"{"type":"user","message":{"content":"ok"}}"#,
+        ]
+        try lines.joined(separator: "\n").write(toFile: path, atomically: true, encoding: .utf8)
+        defer { try? FileManager.default.removeItem(atPath: path) }
+        XCTAssertEqual(ClaudeEvent.lastReply(inTranscript: path), "Final answer")
+    }
 }

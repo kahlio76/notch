@@ -69,7 +69,9 @@ final class ClaudeBridge {
         }
         guard event.name == "PermissionRequest", event.isApprovableFromNotch || !event.questions.isEmpty else {
             close(fd)
-            DispatchQueue.main.async { self.store.handle(event) }
+            // Read the reply here, off the main thread: it can mean reading the transcript.
+            let preview = event.name == "Stop" ? event.resultPreview : nil
+            DispatchQueue.main.async { self.store.handle(event, preview: preview) }
             return
         }
         waitForDecision(event, fd)

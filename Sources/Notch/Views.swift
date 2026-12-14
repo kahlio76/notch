@@ -757,6 +757,7 @@ struct LimitCard: View {
     }
 }
 
+/// Claude finished: its icon, how long it took, and the start of its reply.
 struct DoneCard: View {
     @ObservedObject var store: NotchStore
     @Environment(\.colorScheme) private var scheme
@@ -764,14 +765,31 @@ struct DoneCard: View {
     var body: some View {
         let matte = Matte(scheme: scheme)
         if let done = store.done {
-            HStack(spacing: 14) {
-                PixelGrid(state: .done, cell: 6, gap: 2)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(done.title).font(.system(size: 14, weight: .semibold)).foregroundStyle(matte.primary)
-                    Text(done.detail).font(.system(size: 12)).foregroundStyle(matte.secondary)
-                    Text(done.project).font(.system(size: 11)).foregroundStyle(matte.tertiary)
+            HStack(alignment: .top, spacing: 14) {
+                Group {
+                    if let icon = AgentIcon.claude {
+                        Image(nsImage: icon).resizable().interpolation(.high)
+                    } else {
+                        Image(systemName: "sparkle").font(.system(size: 22)).foregroundStyle(PixelTint.claude)
+                    }
+                }
+                .frame(width: 38, height: 38)
+                VStack(alignment: .leading, spacing: 3) {
+                    HStack(spacing: 6) {
+                        Text("Claude Code").font(.system(size: 14, weight: .semibold)).foregroundStyle(matte.primary)
+                        Text(done.title).font(.system(size: 12)).foregroundStyle(matte.tertiary)
+                    }
+                    Text(done.preview).font(.system(size: 12)).foregroundStyle(matte.secondary)
+                        .lineLimit(2).truncationMode(.tail)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Text(done.meta).font(.system(size: 11)).foregroundStyle(matte.tertiary).lineLimit(1)
                 }
                 Spacer(minLength: 0)
+                Button { store.dismissPanel() } label: {
+                    Image(systemName: "xmark").font(.system(size: 10, weight: .bold)).foregroundStyle(matte.tertiary)
+                        .frame(width: 22, height: 22).background(Circle().fill(matte.card))
+                }
+                .buttonStyle(.plain)
             }
             .padding(.horizontal, 8)
             .padding(.top, 8)

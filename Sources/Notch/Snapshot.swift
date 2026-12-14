@@ -42,7 +42,7 @@ enum Snapshot {
                                          questions: event.questions, respond: { _ in }, cancel: {}))
         }
         cases.append(("question", question))
-        let done = demo(); done.done = DoneBanner(title: "Done in 10 s", detail: "2 files changed", project: "portfolio")
+        let done = demo(); done.done = DoneBanner(title: "Done in 10 s", preview: "The agent icons now sit centred in the gap between the real notch and the drawn one, and they recentre whenever an agent starts or stops.", meta: "portfolio · 2 files changed")
         cases.append(("done", done))
         let alert = demo()
         let plist = try? PropertyListSerialization.data(fromPropertyList: ["app": "com.apple.mobilesms", "date": Date().timeIntervalSinceReferenceDate,

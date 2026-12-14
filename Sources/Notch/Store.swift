@@ -74,8 +74,10 @@ struct LimitBanner: Equatable {
 
 struct DoneBanner: Equatable {
     var title: String
-    var detail: String
-    var project: String
+    /// The start of Claude's final reply.
+    var preview: String
+    /// Project, plus files changed when there were any.
+    var meta: String
 }
 
 struct ClaudeSession {
@@ -198,7 +200,7 @@ final class NotchStore: ObservableObject {
             let rows = CGFloat((question.options.count + 1) / 2)
             return CGSize(width: Self.panelWidth, height: notchHeight + 92 + rows * 46)
         case .alert: return CGSize(width: Self.panelWidth, height: notchHeight + 80)
-        case .done: return CGSize(width: Self.panelWidth, height: notchHeight + 76)
+        case .done: return CGSize(width: Self.panelWidth, height: notchHeight + 92)
         case .limit: return CGSize(width: Self.panelWidth, height: notchHeight + 70)
         }
     }
@@ -278,7 +280,7 @@ final class NotchStore: ObservableObject {
 
     // MARK: Claude
 
-    func handle(_ event: ClaudeEvent) {
+    func handle(_ event: ClaudeEvent, preview: String? = nil) {
         var session = sessions[event.sessionID] ?? ClaudeSession(project: event.project)
         session.lastEvent = Date()
         switch event.name {
@@ -309,9 +311,9 @@ final class NotchStore: ObservableObject {
         case "Stop":
             if let started = session.startedAt {
                 let count = session.files.count
-                let files = count == 0 ? "No files changed" : "\(count) file\(count == 1 ? "" : "s") changed"
+                let files = count == 0 ? "" : " · \(count) file\(count == 1 ? "" : "s") changed"
                 show(done: DoneBanner(title: doneDuration(Date().timeIntervalSince(started)),
-                                      detail: files, project: session.project))
+                                      preview: preview ?? "Finished", meta: session.project + files))
             }
             session.startedAt = nil
             session.activity = nil

@@ -7,6 +7,9 @@ public struct ClaudeEvent {
     public let cwd: String
     public let toolName: String?
     public let toolInput: [String: Any]
+    public let transcriptPath: String?
+    /// Sent with Stop by newer Claude Code versions.
+    public let lastAssistantMessage: String?
 
     public init?(json: Data) {
         guard let object = (try? JSONSerialization.jsonObject(with: json)) as? [String: Any],
@@ -16,9 +19,63 @@ public struct ClaudeEvent {
         cwd = object["cwd"] as? String ?? ""
         toolName = object["tool_name"] as? String
         toolInput = object["tool_input"] as? [String: Any] ?? [:]
+        transcriptPath = object["transcript_path"] as? String
+        lastAssistantMessage = object["last_assistant_message"] as? String
     }
 
     public var project: String { (cwd as NSString).lastPathComponent }
+
+    /// The start of Claude's final reply, as plain text, for the done banner.
+    public var resultPreview: String? {
+        let text = lastAssistantMessage ?? transcriptPath.flatMap(Self.lastReply(inTranscript:))
+        return text.map(Self.preview).flatMap { $0.isEmpty ? nil : $0 }
+    }
+
+    /// The text of the last assistant message in a transcript, read from its end.
+    public static func lastReply(inTranscript path: String) -> String? {
+        guard let handle = FileHandle(forReadingAtPath: path) else { return nil }
+        defer { try? handle.close() }
+        guard let end = try? handle.seekToEnd() else { return nil }
+        try? handle.seek(toOffset: end > 262_144 ? end - 262_144 : 0)
+        guard let data = try? handle.readToEnd() else { return nil }
+        for line in data.split(separator: 0x0A).reversed() {
+            guard let object = (try? JSONSerialization.jsonObject(with: Data(line))) as? [String: Any],
+                  object["type"] as? String == "assistant", object["isApiErrorMessage"] as? Bool != true,
+                  let content = (object["message"] as? [String: Any])?["content"] as? [[String: Any]] else { continue }
+            let text = content.compactMap { $0["type"] as? String == "text" ? $0["text"] as? String : nil }.joined(separator: "\n")
+            if !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return text }
+        }
+        return nil
+    }
+
+    /// Markdown flattened to one line of plain text: the first paragraph that isn't a heading,
+    /// table or code, with links, emphasis and list marks removed.
+    public static func preview(_ markdown: String) -> String {
+        var inCode = false
+        var paragraph: [String] = []
+        for raw in markdown.components(separatedBy: .newlines) {
+            let line = raw.trimmingCharacters(in: .whitespaces)
+            if line.hasPrefix("```") { inCode.toggle(); continue }
+            if inCode { continue }
+            if line.isEmpty || line.hasPrefix("#") || line.hasPrefix("|") || line.hasPrefix(">") || line == "---" {
+                if !paragraph.isEmpty { break }
+                continue
+            }
+            paragraph.append(line)
+        }
+        var text = paragraph.joined(separator: " ")
+        let rules: [(String, String)] = [
+            (#"\[([^\]]+)\]\([^)]*\)"#, "$1"),      // [text](url) → text
+            (#"^(?:[-*+]|\d+\.)\s+"#, ""),           // leading list mark
+            (#"\s(?:[-*+]|\d+\.)\s+"#, " "),        // list marks of joined lines
+            (#"\*\*|__|`"#, ""),                       // bold, code
+            (#"\s+"#, " "),
+        ]
+        for (pattern, template) in rules {
+            text = text.replacingOccurrences(of: pattern, with: template, options: .regularExpression)
+        }
+        return text.trimmingCharacters(in: .whitespaces)
+    }
 
     /// False for tools whose prompt carries more than a yes or no: a plain Allow
     /// would answer a question with nothing, or wave through an unread plan.
