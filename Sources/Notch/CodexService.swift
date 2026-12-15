@@ -78,16 +78,18 @@ final class CodexService {
         return CodexStatus(running: appOpen, working: false, line: appOpen ? "Idle" : "Not open", project: "")
     }
 
-    /// Logs changed in the last ten minutes, from the last two day folders (a turn can cross midnight).
+    /// Logs changed in the last ten minutes, from every day folder of the last two years.
+    /// A log sits in the folder of the day its thread started, so a resumed old thread
+    /// keeps writing to an old folder: checking only the newest days missed it.
     private func recentLogs() -> [(String, Date)] {
         let manager = FileManager.default
-        func newest(_ path: String, _ count: Int) -> [String] {
+        func newest(_ path: String, _ count: Int = .max) -> [String] {
             let names = (try? manager.contentsOfDirectory(atPath: path))?.filter { Int($0) != nil } ?? []
             return names.sorted { Int($0)! > Int($1)! }.prefix(count).map { path + "/" + $0 }
         }
         var days: [String] = []
-        for year in newest(Self.folder, 1) {
-            for month in newest(year, 2) { days += newest(month, 2) }
+        for year in newest(Self.folder, 2) {
+            for month in newest(year) { days += newest(month) }
         }
         let cutoff = Date().addingTimeInterval(-Self.staleAfter)
         var logs: [(String, Date)] = []
