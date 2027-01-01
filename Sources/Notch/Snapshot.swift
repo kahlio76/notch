@@ -109,9 +109,13 @@ enum Snapshot {
         due.tasks = [DueTask(id: "a", projectID: "p", title: "Calc HW 12 on MyLab, which has a title long enough that it has to be cut off before the end", due: Date().addingTimeInterval(2400)),
                      DueTask(id: "b", projectID: "p", title: "Lab report", due: Date().addingTimeInterval(9000))]
         cases.append(("due", due))
+        let room = demo(); room.hovering = true
+        room.leaving = Leaving(minutes: 12, late: false, name: "Biology Lec", place: "SMTH 101", walk: 9)
+        cases.append(("class-room", room))
         let tall = demo(); tall.hovering = true; tall.activeSlider = .volume; tall.discordCall = discord.discordCall
         tall.tasks = [DueTask(id: "a", projectID: "p", title: "Lab report", due: Date().addingTimeInterval(9000))]
         tall.checkedTasks = ["a"]
+        tall.leaving = Leaving(minutes: 8, late: true, name: "Biology Lec", place: "SMTH 101", walk: 12)
         cases.append(("due-tallest", tall))
         people[1].speaking = true
         let talking = demo(); talking.discordCall = Call(app: .discord, title: "Lounge", people: people)

@@ -233,9 +233,10 @@ final class NotchStore: ObservableObject {
         case .widgets:
             let slider: CGFloat = activeSlider == nil ? 0 : 32
             let lyricsArea: CGFloat = track == nil ? 0 : 50
+            let classRow: CGFloat = leaving == nil ? 0 : Self.dueRowHeight + 8
             let dueRow: CGFloat = dueTasks.isEmpty ? 0 : Self.dueRowHeight + 8
             let callRow: CGFloat = call == nil ? 0 : Self.callRowHeight + 8
-            return CGSize(width: Self.panelWidth, height: notchHeight + 8 + callRow + Self.cardsHeight + slider + dueRow + lyricsArea + 14)
+            return CGSize(width: Self.panelWidth, height: notchHeight + 8 + callRow + Self.cardsHeight + slider + classRow + dueRow + lyricsArea + 14)
         case .request:
             guard let question = currentQuestion else { return CGSize(width: Self.panelWidth, height: notchHeight + 118) }
             let rows = CGFloat((question.options.count + 1) / 2)

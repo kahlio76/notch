@@ -26,7 +26,7 @@ final class NotchWindowController {
     private var hoverWork: DispatchWorkItem?
     private var leaveWork: DispatchWorkItem?
     private let shadowRoom: CGFloat = 24
-    private let tallestPanel: CGFloat = 350
+    private let tallestPanel: CGFloat = 390
     private let nudgeDelay = 0.12
     private let openDelay = 0.3
 

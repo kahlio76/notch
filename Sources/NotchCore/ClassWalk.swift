@@ -5,6 +5,10 @@ public struct ClassMeeting: Equatable {
     public var title: String
     /// The building's name, without its code or a room.
     public var building: String
+    /// "Biology Lec", without the course number or room.
+    public var name: String
+    /// "SMTH 101", or as much of that as the event says.
+    public var place: String
     public var start: Date
     public var end: Date
 
@@ -16,6 +20,15 @@ public struct ClassMeeting: Equatable {
         guard !name.isEmpty else { return nil }
         self.title = title
         building = name
+        self.name = title.replacingOccurrences(of: #"\s*\([^)]*\)|\s*@.*$"#, with: "", options: .regularExpression)
+        func find(_ pattern: String, in text: String) -> String? {
+            guard let regex = try? NSRegularExpression(pattern: pattern),
+                  let match = regex.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)),
+                  let range = Range(match.range(at: 1), in: text) else { return nil }
+            return String(text[range])
+        }
+        let room = find(#"@\s*(?:Rm\.?\s*)?([A-Z]?\d+[A-Z]?)\b"#, in: title) ?? find(#"\)\s*([A-Z]?\d+[A-Z]?)\b"#, in: location)
+        place = [find(#"\(([A-Z]{2,5}\d*)\)"#, in: location) ?? name, room].compactMap { $0 }.joined(separator: " ")
         self.start = start
         self.end = end
     }
@@ -53,16 +66,26 @@ public struct Leaving: Equatable {
     public var minutes: Int
     /// There's less time left than the walk takes.
     public var late: Bool
+    public var name: String
+    public var place: String
+    /// Minutes on foot, or nil when that's only a guess.
+    public var walk: Int?
 
-    public init(minutes: Int, late: Bool) {
+    public init(minutes: Int, late: Bool, name: String = "", place: String = "", walk: Int? = nil) {
         self.minutes = minutes
         self.late = late
+        self.name = name
+        self.place = place
+        self.walk = walk
     }
 
-    public init?(_ walk: ClassWalk, walking: TimeInterval, at now: Date) {
+    public init?(_ walk: ClassWalk, walking: TimeInterval, guessed: Bool = false, at now: Date) {
         let left = walk.meeting.start.timeIntervalSince(now)
         guard left > 0, now >= walk.leave(walking: walking) else { return nil }
         minutes = Int((left / 60).rounded(.up))
         late = left < walking
+        name = walk.meeting.name
+        place = walk.meeting.place
+        self.walk = guessed ? nil : Int((walking / 60).rounded())
     }
 }

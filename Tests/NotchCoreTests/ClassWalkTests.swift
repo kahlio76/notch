@@ -18,6 +18,18 @@ final class ClassWalkTests: XCTestCase {
         XCTAssertNil(ClassMeeting(title: "BIOL 11000", location: nil, start: noon, end: noon))
     }
 
+    func testNamesAndRooms() {
+        func check(_ title: String, _ location: String, _ name: String, _ place: String, line: UInt = #line) {
+            let meeting = ClassMeeting(title: title, location: location, start: noon, end: noon)
+            XCTAssertEqual(meeting?.name, name, line: line)
+            XCTAssertEqual(meeting?.place, place, line: line)
+        }
+        check("Biology (BIOL 11000) Lec @Rm101", "Smith Hall (SMTH)", "Biology Lec", "SMTH 101")
+        check("BIOL 11000 @RmB12", "Smith Hall (SMTH)", "BIOL 11000", "SMTH B12")
+        check("Biology (BIOL 11000) Exam 1", "Smith Hall (SMTH) G126", "Biology Exam 1", "SMTH G126")
+        check("BIOL 11000", "Smith Hall", "BIOL 11000", "Smith Hall")
+    }
+
     func testAppearsWhenItsTimeToLeaveAndGoesWhenClassStarts() {
         let walk = ClassWalk.next(in: [meeting("A", -60, 0), meeting("B", 60, 110)], at: at(5))!
         XCTAssertEqual(walk.from, "A")
@@ -25,6 +37,8 @@ final class ClassWalkTests: XCTestCase {
         XCTAssertNil(leaving(47))
         XCTAssertEqual(leaving(48)?.minutes, 12)
         XCTAssertEqual(leaving(48)?.late, false)
+        XCTAssertEqual(leaving(48)?.walk, 9)
+        XCTAssertNil(Leaving(walk, walking: 9 * 60, guessed: true, at: at(48))?.walk)
         XCTAssertEqual(leaving(52)?.late, true)
         XCTAssertEqual(leaving(59.5)?.minutes, 1)
         XCTAssertNil(leaving(60))

@@ -118,6 +118,32 @@ struct LeavingBadge: View {
     }
 }
 
+/// Which class the countdown is for, and the room.
+struct ClassRow: View {
+    let leaving: Leaving
+    @Environment(\.colorScheme) private var scheme
+
+    var body: some View {
+        let matte = Matte(scheme: scheme)
+        HStack(spacing: 8) {
+            Image(systemName: "figure.walk").font(.system(size: 13)).foregroundStyle(matte.secondary).frame(width: 22)
+            Text(leaving.place).font(.system(size: 12.5, weight: .semibold)).foregroundStyle(matte.primary).layoutPriority(1)
+            Text(leaving.name).font(.system(size: 12)).foregroundStyle(matte.secondary).truncationMode(.tail)
+            Spacer(minLength: 8)
+            if let walk = leaving.walk {
+                Text("\(walk) min walk").font(.system(size: 11)).foregroundStyle(matte.tertiary).layoutPriority(1)
+            }
+            Text("in \(leaving.minutes) min").font(.system(size: 11.5, weight: .medium))
+                .foregroundStyle(leaving.late ? Color.orange : matte.secondary).layoutPriority(1)
+        }
+        .lineLimit(1)
+        .padding(.leading, 8)
+        .padding(.trailing, 12)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(matte.card))
+    }
+}
+
 struct WingsView: View {
     @ObservedObject var store: NotchStore
 
@@ -345,6 +371,9 @@ struct WidgetsView: View {
             }
             .frame(height: NotchStore.cardsHeight)
             .padding(.top, 8)
+            if let leaving = store.leaving {
+                ClassRow(leaving: leaving).frame(height: NotchStore.dueRowHeight).padding(.top, 8)
+            }
             let due = store.dueTasks
             if let next = due.first {
                 DueRow(store: store, task: next, more: due.count - 1)

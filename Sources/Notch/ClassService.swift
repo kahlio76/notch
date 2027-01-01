@@ -46,7 +46,8 @@ final class ClassService {
         if now.timeIntervalSince(lastLoad) > 900 { load(now) }
         var leaving: Leaving?
         if let walk = ClassWalk.next(in: meetings, at: now), walk.meeting.start.timeIntervalSince(now) < 3600 {
-            leaving = Leaving(walk, walking: walks.time(from: walk.from ?? home, to: walk.meeting.building), at: now)
+            let time = walks.time(from: walk.from ?? home, to: walk.meeting.building)
+            leaving = Leaving(walk, walking: time ?? WalkTimes.fallback, guessed: time == nil, at: now)
         }
         if leaving != store.leaving { store.leaving = leaving }
     }
@@ -54,7 +55,7 @@ final class ClassService {
 
 /// Walking times from Apple Maps, remembered between launches.
 final class WalkTimes {
-    /// Used until Maps answers, and when there's no telling where you are.
+    /// The guess when there's no time from Maps.
     static let fallback: TimeInterval = 15 * 60
     private static let key = "walkTimes"
     private let center: CLLocationCoordinate2D
@@ -65,8 +66,9 @@ final class WalkTimes {
         center = CLLocationCoordinate2D(latitude: latitude, longitude: longitude)
     }
 
-    func time(from: String?, to: String) -> TimeInterval {
-        guard let from else { return Self.fallback }
+    /// Nil until Maps answers, and when there's no telling where you are.
+    func time(from: String?, to: String) -> TimeInterval? {
+        guard let from else { return nil }
         let route = from + " > " + to
         if let time = known[route] { return time }
         if Date().timeIntervalSince(lastTry[route] ?? .distantPast) > 300 {
@@ -77,7 +79,7 @@ final class WalkTimes {
                 UserDefaults.standard.set(self.known, forKey: Self.key)
             }
         }
-        return Self.fallback
+        return nil
     }
 
     @MainActor func ask(from: String, to: String) async -> TimeInterval? {

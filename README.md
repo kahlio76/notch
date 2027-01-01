@@ -67,7 +67,8 @@ Loudness is all it reads, and nothing is recorded. macOS asks for the microphone
 ## Time to leave for class
 
 When it's time to walk to your next class, a small countdown to its start sits beside the notch, then goes away
-when class begins. It turns orange once the walk takes longer than the time left. Classes come from the Mac's
+when class begins. It turns orange once the walk takes longer than the time left,
+and opening the panel shows the class and room. Classes come from the Mac's
 calendars: any event with a course number in its title ("BIOL 11000") and a building as its location.
 
 The walk is Apple Maps' time from your last class's building, so those building names go to Apple. Two classes
@@ -96,7 +97,8 @@ Spotify Premium and a free client ID:
 3. Click the output label, choose **Connect Spotify…**, paste it, and approve Notch in your browser.
 
 The sign-in is kept in the Keychain and Notch never needs the client secret. Spotify ends it after six months, and
-then you connect again. A phone is only listed while its Spotify app is open.
+then you connect again. A phone is only listed while its Spotify app is open. TVs and
+speakers are in a submenu, because on shared Wi-Fi they may not be yours.
 
 Without an account, music that's playing but silent on this Mac just says "Phone", even if it's on a TV.
 
