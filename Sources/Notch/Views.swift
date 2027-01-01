@@ -290,6 +290,9 @@ struct SettingsMenu: View {
             } else {
                 Button("Connect Discord…") { DiscordService.shared?.connectFromMenu() }
             }
+            if SpotifyAccount.shared.connected {
+                Button("Disconnect Spotify") { SpotifyAccount.shared.disconnect() }
+            }
             Divider()
             Button("Quit Notch") { NSApp.terminate(nil) }
         } label: {
@@ -434,13 +437,20 @@ struct MusicCard: View {
                             }
                             Spacer(minLength: 0)
                             if let output = store.output {
-                                HStack(spacing: 4) {
-                                    Image(systemName: output.symbol).font(.system(size: 10.5))
-                                    Text(output.name).font(.system(size: 10.5, weight: .medium)).truncationMode(.tail)
-                                        .minimumScaleFactor(0.85)
+                                Button {
+                                    // After the click is done, since the menu blocks until it closes.
+                                    DispatchQueue.main.async { OutputService.shared?.openMenu() }
+                                } label: {
+                                    HStack(spacing: 4) {
+                                        Image(systemName: output.symbol).font(.system(size: 10.5))
+                                        Text(output.name).font(.system(size: 10.5, weight: .medium)).truncationMode(.tail)
+                                            .minimumScaleFactor(0.85)
+                                    }
+                                    .foregroundStyle(matte.secondary)
+                                    .frame(height: 22).contentShape(Rectangle())
                                 }
-                                .foregroundStyle(matte.secondary)
-                                .help("Playing on " + (output == .elsewhere ? "your phone or another device" : output.name))
+                                .buttonStyle(.plain)
+                                .help("Playing on " + (output == .elsewhere ? "your phone or another device" : output.name) + ". Click to switch.")
                             }
                         }
                     }

@@ -61,6 +61,36 @@ enum AudioProcesses {
         return device
     }
 
+    static func number(_ object: AudioObjectID, _ selector: AudioObjectPropertySelector,
+                       _ scope: AudioObjectPropertyScope = kAudioObjectPropertyScopeGlobal) -> UInt32 {
+        var value: UInt32 = 0
+        var size = UInt32(MemoryLayout<UInt32>.size)
+        var address = AudioObjectPropertyAddress(mSelector: selector, mScope: scope, mElement: kAudioObjectPropertyElementMain)
+        AudioObjectGetPropertyData(object, &address, 0, nil, &size, &value)
+        return value
+    }
+
+    /// Everything that can play sound, without the private devices that Notch's own taps make.
+    static func outputDevices() -> [AudioDeviceID] {
+        var address = address(kAudioHardwarePropertyDevices)
+        var size: UInt32 = 0
+        guard AudioObjectGetPropertyDataSize(system, &address, 0, nil, &size) == noErr, size > 0 else { return [] }
+        var devices = [AudioDeviceID](repeating: 0, count: Int(size) / MemoryLayout<AudioDeviceID>.size)
+        guard AudioObjectGetPropertyData(system, &address, 0, nil, &size, &devices) == noErr else { return [] }
+        return devices.prefix(Int(size) / MemoryLayout<AudioDeviceID>.size).filter {
+            number($0, kAudioDevicePropertyDeviceCanBeDefaultDevice, kAudioObjectPropertyScopeOutput) != 0
+                && number($0, kAudioDevicePropertyIsHidden) == 0
+                && !(number($0, kAudioDevicePropertyTransportType) == kAudioDeviceTransportTypeAggregate
+                    && string($0, kAudioObjectPropertyName)?.hasPrefix("Notch ") == true)
+        }
+    }
+
+    static func setDefaultOutput(_ device: AudioDeviceID) -> Bool {
+        var device = device
+        var address = address(kAudioHardwarePropertyDefaultOutputDevice)
+        return AudioObjectSetPropertyData(system, &address, 0, nil, UInt32(MemoryLayout<AudioDeviceID>.size), &device) == noErr
+    }
+
     static func defaultOutputUID() -> String? {
         defaultDevice(kAudioHardwarePropertyDefaultOutputDevice).flatMap { string($0, kAudioDevicePropertyDeviceUID) }
     }

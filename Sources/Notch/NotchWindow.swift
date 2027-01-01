@@ -129,6 +129,7 @@ final class NotchWindowController {
 
     private func mouseMoved() {
         updateMouseThrough()
+        guard !store.menuOpen else { return }
         let mouse = NSEvent.mouseLocation
         let screen = self.screen.frame
         let size = store.surfaceSize

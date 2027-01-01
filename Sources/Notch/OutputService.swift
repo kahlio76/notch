@@ -1,23 +1,32 @@
+import AppKit
 import Combine
 import CoreAudio
-import Foundation
 import NotchCore
 
-/// Works out where Spotify's sound is going. Spotify's Mac app follows along when another device plays,
-/// but doesn't say so to other apps. What gives it away is "playing" while its own process is silent.
+/// Works out where Spotify's sound is going, and moves it. Spotify's Mac app follows along when another device
+/// plays, but doesn't say so to other apps. What gives it away is "playing" while its own process is silent.
+/// With a Spotify account connected, the device has a name and can be picked too.
 final class OutputService {
+    static private(set) weak var shared: OutputService?
     private let store: NotchStore
-    private var subscription: AnyCancellable?
+    private var subscriptions = Set<AnyCancellable>()
     private var check: DispatchWorkItem?
     private var elsewhere = false
+    private var devices: [SpotifyDevice] = []
+    private var menu: OutputMenu?
     /// Starting, skipping and buffering are silent for a moment too.
     private static let settle: TimeInterval = 2
 
     init(store: NotchStore) {
         self.store = store
+        Self.shared = self
         AudioProcessMonitor.shared.onChange { [weak self] _ in self?.update() }
-        subscription = store.$isPlaying.removeDuplicates().receive(on: DispatchQueue.main)
+        store.$isPlaying.removeDuplicates().receive(on: DispatchQueue.main)
             .sink { [weak self] _ in self?.update() }
+            .store(in: &subscriptions)
+        store.$hovering.removeDuplicates().filter { $0 }
+            .sink { [weak self] _ in self?.loadDevices() }
+            .store(in: &subscriptions)
     }
 
     private func update() {
@@ -32,6 +41,7 @@ final class OutputService {
                     guard let self, self.store.isPlaying, !Self.spotifyIsAudible else { return }
                     self.elsewhere = true
                     self.show()
+                    self.loadDevices()
                 }
                 check = work
                 DispatchQueue.main.asyncAfter(deadline: .now() + Self.settle, execute: work)
@@ -41,29 +51,142 @@ final class OutputService {
     }
 
     private func show() {
-        let output = elsewhere ? .elsewhere : Self.mac()
+        let remote = devices.first { $0.active && !Self.isThisMac($0) }?.output
+        let output = elsewhere ? remote ?? .elsewhere : Self.macOutputs().first { $0.current }?.output
         if store.output != output { store.output = output }
+    }
+
+    private func loadDevices() {
+        guard SpotifyAccount.shared.connected else { return }
+        SpotifyAccount.shared.devices { [weak self] devices in
+            guard let self, let devices else { return }
+            self.devices = devices
+            if let active = devices.first(where: \.active), !(self.store.isPlaying && Self.spotifyIsAudible) {
+                self.elsewhere = !Self.isThisMac(active)
+            }
+            self.show()
+            self.menu?.fill()
+        }
     }
 
     private static var spotifyIsAudible: Bool {
         AudioProcesses.all().contains { $0.playing && AudioProcesses.owner(of: $0.pid)?.bundleIdentifier == "com.spotify.client" }
     }
 
-    static func mac() -> AudioOutput? {
-        guard let device = AudioProcesses.defaultDevice(kAudioHardwarePropertyDefaultOutputDevice),
-              let name = AudioProcesses.string(device, kAudioObjectPropertyName) else { return nil }
-        var transport: UInt32 = 0
-        var size = UInt32(MemoryLayout<UInt32>.size)
-        var address = AudioProcesses.address(kAudioDevicePropertyTransportType)
-        AudioObjectGetPropertyData(device, &address, 0, nil, &size, &transport)
-        let connection: AudioOutput.Connection
-        switch transport {
-        case kAudioDeviceTransportTypeBuiltIn: connection = .builtIn
-        case kAudioDeviceTransportTypeBluetooth, kAudioDeviceTransportTypeBluetoothLE: connection = .bluetooth
-        case kAudioDeviceTransportTypeAirPlay: connection = .airPlay
-        case kAudioDeviceTransportTypeHDMI, kAudioDeviceTransportTypeDisplayPort: connection = .display
-        default: connection = .other
+    private static func isThisMac(_ device: SpotifyDevice) -> Bool {
+        device.type == "computer" && device.name == Host.current().localizedName
+    }
+
+    // MARK: Picking
+
+    func openMenu() {
+        let menu = OutputMenu { [weak self] in self?.items() ?? [] }
+        self.menu = menu
+        loadDevices()
+        store.menuOpen = true
+        menu.popUp(positioning: nil, at: NSEvent.mouseLocation, in: nil)
+        store.menuOpen = false
+        self.menu = nil
+    }
+
+    func items() -> [NSMenuItem] {
+        var items = [NSMenuItem.sectionHeader(title: "This Mac")]
+        for mac in Self.macOutputs() {
+            items.append(OutputMenu.item(mac.name, mac.output.symbol, checked: mac.current && !elsewhere) { [weak self] in self?.pick(mac) })
         }
-        return AudioOutput(device: name, connection: connection)
+        items.append(.sectionHeader(title: "Spotify"))
+        if SpotifyAccount.shared.connected {
+            let others = devices.filter { !Self.isThisMac($0) }
+            for device in others {
+                items.append(OutputMenu.item(device.name, device.output.symbol, checked: device.active && elsewhere) { [weak self] in self?.move(to: device) })
+            }
+            if others.isEmpty {
+                // Without an action it's grey, which is right for a hint.
+                items.append(NSMenuItem(title: "Open Spotify on your phone to see it here", action: nil, keyEquivalent: ""))
+            }
+        } else {
+            items.append(OutputMenu.item("Connect Spotify…", "link", checked: false) { [weak self] in
+                DispatchQueue.main.async { SpotifyAccount.shared.connectFromMenu { self?.loadDevices() } }
+            })
+        }
+        return items
+    }
+
+    func pick(_ mac: MacOutput) {
+        if !AudioProcesses.setDefaultOutput(mac.id) { NSSound.beep() }
+        if elsewhere, let here = devices.first(where: Self.isThisMac) { move(to: here) } else { show() }
+    }
+
+    private func move(to device: SpotifyDevice) {
+        SpotifyAccount.shared.move(to: device.id) { [weak self] ok in
+            guard let self else { return }
+            guard ok else { return NSSound.beep() }
+            for index in self.devices.indices { self.devices[index].active = self.devices[index].id == device.id }
+            self.elsewhere = !Self.isThisMac(device)
+            self.show()
+        }
+    }
+
+    // MARK: This Mac
+
+    struct MacOutput {
+        var id: AudioDeviceID
+        var name: String
+        var output: AudioOutput
+        var current: Bool
+    }
+
+    static func macOutputs() -> [MacOutput] {
+        let current = AudioProcesses.defaultDevice(kAudioHardwarePropertyDefaultOutputDevice)
+        return AudioProcesses.outputDevices().compactMap { device in
+            guard let name = AudioProcesses.string(device, kAudioObjectPropertyName) else { return nil }
+            let connection: AudioOutput.Connection
+            switch AudioProcesses.number(device, kAudioDevicePropertyTransportType) {
+            case kAudioDeviceTransportTypeBuiltIn: connection = .builtIn
+            case kAudioDeviceTransportTypeBluetooth, kAudioDeviceTransportTypeBluetoothLE: connection = .bluetooth
+            case kAudioDeviceTransportTypeAirPlay: connection = .airPlay
+            case kAudioDeviceTransportTypeHDMI, kAudioDeviceTransportTypeDisplayPort: connection = .display
+            default: connection = .other
+            }
+            return MacOutput(id: device, name: name, output: AudioOutput(device: name, connection: connection), current: device == current)
+        }
+    }
+}
+
+/// A menu that can fill itself again while it's open, for when Spotify's devices arrive late.
+final class OutputMenu: NSMenu {
+    private let content: () -> [NSMenuItem]
+
+    init(_ content: @escaping () -> [NSMenuItem]) {
+        self.content = content
+        super.init(title: "")
+        fill()
+    }
+
+    required init(coder: NSCoder) { fatalError("not used") }
+
+    func fill() {
+        removeAllItems()
+        content().forEach(addItem)
+    }
+
+    static func item(_ title: String, _ symbol: String, checked: Bool, _ action: @escaping () -> Void) -> NSMenuItem {
+        let item = ActionItem(title, action)
+        item.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)
+        item.state = checked ? .on : .off
+        return item
+    }
+
+    private final class ActionItem: NSMenuItem {
+        private let run: () -> Void
+
+        init(_ title: String, _ run: @escaping () -> Void) {
+            self.run = run
+            super.init(title: title, action: #selector(act), keyEquivalent: "")
+            target = self
+        }
+
+        required init(coder: NSCoder) { fatalError("not used") }
+        @objc private func act() { run() }
     }
 }

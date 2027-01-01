@@ -1,8 +1,6 @@
 import AppKit
-import CryptoKit
 import Network
 import NotchCore
-import Security
 
 /// Reads the current Discord voice call over the local socket the Discord app opens. It needs an application
 /// id of your own (see the README); the sign-in it gets back is kept in the Keychain.
@@ -11,7 +9,7 @@ final class DiscordService {
     private let store: NotchStore
     private var connection: NWConnection?
     private var session = DiscordSession(token: nil)
-    private var tokens = Tokens.load()
+    private var tokens = Tokens.load("discord")
     private var verifier = ""
     /// Only ask Discord to show its approval window when you picked Connect, never on its own.
     private var userAsked = false
@@ -68,7 +66,7 @@ final class DiscordService {
 
     func disconnect() {
         tokens = nil
-        Tokens.save(nil)
+        Tokens.save(nil, "discord")
         close()
     }
 
@@ -168,9 +166,8 @@ final class DiscordService {
             write(1, body)
         case .needsAuthorization:
             guard userAsked, let clientID else { return close() }
-            verifier = Self.randomVerifier()
-            let digest = Data(SHA256.hash(data: Data(verifier.utf8)))
-            write(1, session.authorize(clientID: clientID, challenge: Self.base64URL(digest)))
+            verifier = PKCE.random()
+            write(1, session.authorize(clientID: clientID, challenge: PKCE.challenge(verifier)))
         case .exchange(let code):
             requestToken(["grant_type": "authorization_code", "code": code, "code_verifier": verifier,
                           "redirect_uri": Self.redirect])
@@ -214,12 +211,7 @@ final class DiscordService {
 
     private func requestToken(_ fields: [String: String]) {
         guard let clientID else { return }
-        var form = URLComponents()
-        form.queryItems = (fields.merging(["client_id": clientID]) { $1 }).map { URLQueryItem(name: $0, value: $1) }
-        var request = URLRequest(url: URL(string: "https://discord.com/api/v10/oauth2/token")!)
-        request.httpMethod = "POST"
-        request.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
-        request.httpBody = form.percentEncodedQuery?.replacingOccurrences(of: "+", with: "%2B").data(using: .utf8)
+        let request = PKCE.post("https://discord.com/api/v10/oauth2/token", fields.merging(["client_id": clientID]) { $1 })
         URLSession.shared.dataTask(with: request) { [weak self] data, response, error in
             DispatchQueue.main.async {
                 guard let self else { return }
@@ -227,7 +219,7 @@ final class DiscordService {
                 if let access = json?["access_token"] as? String, let refresh = json?["refresh_token"] as? String {
                     let tokens = Tokens(access: access, refresh: refresh)
                     self.tokens = tokens
-                    Tokens.save(tokens)
+                    Tokens.save(tokens, "discord")
                     self.userAsked = false
                     self.refreshed = false
                     self.write(1, self.session.authenticate(access))
@@ -242,38 +234,5 @@ final class DiscordService {
                 }
             }
         }.resume()
-    }
-
-    private static func randomVerifier() -> String {
-        var bytes = [UInt8](repeating: 0, count: 48)
-        _ = SecRandomCopyBytes(kSecRandomDefault, bytes.count, &bytes)
-        return base64URL(Data(bytes))
-    }
-
-    private static func base64URL(_ data: Data) -> String {
-        data.base64EncodedString().replacingOccurrences(of: "+", with: "-")
-            .replacingOccurrences(of: "/", with: "_").replacingOccurrences(of: "=", with: "")
-    }
-
-    private struct Tokens: Codable {
-        var access: String
-        var refresh: String
-
-        private static let query: [String: Any] = [kSecClass as String: kSecClassGenericPassword,
-                                                   kSecAttrService as String: "io.github.kahlio76.notch.discord",
-                                                   kSecAttrAccount as String: "tokens"]
-
-        static func load() -> Tokens? {
-            var result: CFTypeRef?
-            let read = query.merging([kSecReturnData as String: true]) { $1 }
-            guard SecItemCopyMatching(read as CFDictionary, &result) == errSecSuccess, let data = result as? Data else { return nil }
-            return try? JSONDecoder().decode(Tokens.self, from: data)
-        }
-
-        static func save(_ tokens: Tokens?) {
-            SecItemDelete(query as CFDictionary)
-            guard let tokens, let data = try? JSONEncoder().encode(tokens) else { return }
-            SecItemAdd(query.merging([kSecValueData as String: data]) { $1 } as CFDictionary, nil)
-        }
     }
 }

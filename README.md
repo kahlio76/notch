@@ -84,9 +84,21 @@ uploads a task you check off here the next time you open it.
 
 ## Where the music is playing
 
-Beside the music controls is the speaker or headphones in use. When Spotify is playing but this Mac's copy of it
-is silent, the music is on another Spotify device, and it says "Phone". Spotify doesn't tell other apps on the Mac
-which device it is, so a TV or speaker playing through Spotify says "Phone" too.
+Beside the music controls is the speaker, headphones or phone in use. Click it to switch to another of the Mac's
+outputs, which moves all of the Mac's sound, not just the music.
+
+To switch to your phone and other Spotify devices, and see their names, connect your Spotify account. It takes
+Spotify Premium and a free client ID:
+
+1. Create an app on the [Spotify developer dashboard](https://developer.spotify.com/dashboard) with the redirect URI
+   `http://127.0.0.1:43117/callback`. If it asks which APIs you'll use, pick **Web API**.
+2. Copy the **Client ID** from the app's page.
+3. Click the output label, choose **Connect Spotify…**, paste it, and approve Notch in your browser.
+
+The sign-in is kept in the Keychain and Notch never needs the client secret. Spotify ends it after six months, and
+then you connect again. A phone is only listed while its Spotify app is open.
+
+Without an account, music that's playing but silent on this Mac just says "Phone", even if it's on a TV.
 
 ## Volume mixer
 

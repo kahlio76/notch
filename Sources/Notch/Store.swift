@@ -143,6 +143,8 @@ final class NotchStore: ObservableObject {
 
     /// Where the music is coming out.
     @Published var output: AudioOutput?
+    /// Keeps the panel open while the mouse is in a menu that reaches past it.
+    var menuOpen = false
 
     /// Set while it's time to walk to class.
     @Published var leaving: Leaving?

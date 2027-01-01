@@ -11,14 +11,18 @@ public struct AudioOutput: Equatable {
     /// Spotify says it's playing, but not through this Mac.
     public static let elsewhere = AudioOutput(name: "Phone", symbol: "iphone")
 
+    /// "Sam’s AirPods Pro" is just "AirPods Pro" to Sam.
+    static func withoutOwner(_ name: String) -> String {
+        for mark in ["’s ", "'s "] {
+            if let range = name.range(of: mark) { return String(name[range.upperBound...]) }
+        }
+        return name
+    }
+
     public enum Connection { case builtIn, bluetooth, airPlay, display, other }
 
     public init(device: String, connection: Connection) {
-        // "Sam’s AirPods Pro" is just "AirPods Pro" to Sam.
-        var name = device
-        for mark in ["’s ", "'s "] {
-            if let range = name.range(of: mark) { name = String(name[range.upperBound...]) }
-        }
+        var name = Self.withoutOwner(device)
         let lower = name.lowercased()
         let symbol: String
         if lower.contains("airpods max") {
