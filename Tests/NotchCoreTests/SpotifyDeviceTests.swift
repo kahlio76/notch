@@ -8,6 +8,7 @@ final class SpotifyDeviceTests: XCTestCase {
         XCTAssertEqual(devices?.map(\.id), ["a", "c"])
         XCTAssertEqual(devices?[0].output, AudioOutput(name: "iPhone", symbol: "iphone"))
         XCTAssertEqual(devices?[0].active, true)
+        XCTAssertEqual(devices?.map(\.personal), [true, false])
         XCTAssertEqual(devices?[1].output, AudioOutput(name: "Living Room", symbol: "tv"))
         XCTAssertNil(SpotifyDevice.parse(Data("{}".utf8)))
     }

@@ -26,6 +26,9 @@ public struct SpotifyDevice: Equatable {
         }
     }
 
+    /// Yours to carry around. TVs and speakers can belong to anyone on the same Wi-Fi.
+    public var personal: Bool { ["smartphone", "tablet", "computer"].contains(type) }
+
     public var output: AudioOutput {
         let symbols = ["smartphone": "iphone", "tablet": "ipad", "computer": "desktopcomputer", "tv": "tv", "castvideo": "tv",
                        "gameconsole": "gamecontroller.fill", "automobile": "car.fill"]

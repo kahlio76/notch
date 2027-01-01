@@ -97,12 +97,24 @@ final class OutputService {
         items.append(.sectionHeader(title: "Spotify"))
         if SpotifyAccount.shared.connected {
             let others = devices.filter { !Self.isThisMac($0) }
-            for device in others {
-                items.append(OutputMenu.item(device.name, device.output.symbol, checked: device.active && elsewhere) { [weak self] in self?.move(to: device) })
+            func item(_ device: SpotifyDevice) -> NSMenuItem {
+                OutputMenu.item(device.name, device.output.symbol, checked: device.active && elsewhere) { [weak self] in self?.move(to: device) }
             }
-            if others.isEmpty {
+            // A hotel or dorm lists every TV on the network, so those take an extra step to reach.
+            let near = others.filter { $0.personal || ($0.active && elsewhere) }
+            let shared = others.filter { device in !near.contains { $0.id == device.id } }
+            items += near.map(item)
+            if !others.contains(where: \.personal) {
                 // Without an action it's grey, which is right for a hint.
                 items.append(NSMenuItem(title: "Open Spotify on your phone to see it here", action: nil, keyEquivalent: ""))
+            }
+            if !shared.isEmpty {
+                let parent = NSMenuItem(title: "TVs and speakers", action: nil, keyEquivalent: "")
+                parent.image = NSImage(systemSymbolName: "tv", accessibilityDescription: nil)
+                let submenu = NSMenu()
+                shared.sorted { $0.name < $1.name }.map(item).forEach(submenu.addItem)
+                parent.submenu = submenu
+                items.append(parent)
             }
         } else {
             items.append(OutputMenu.item("Connect Spotify…", "link", checked: false) { [weak self] in
