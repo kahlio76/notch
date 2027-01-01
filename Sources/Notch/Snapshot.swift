@@ -94,6 +94,10 @@ enum Snapshot {
         let faceTime = demo(); faceTime.hovering = true
         faceTime.faceTimeCall = Call(app: .faceTime, title: "FaceTime", people: [CallPerson(id: "them", name: "Them", speaking: true), CallPerson(id: "you", name: "You")])
         cases.append(("call-facetime", faceTime))
+        for (name, minutes, late) in [("leaving", 12, false), ("leaving-late", 8, true)] {
+            let walk = demo(); walk.leaving = Leaving(minutes: minutes, late: late)
+            cases.append((name, walk))
+        }
         let due = demo(); due.hovering = true
         due.tasks = [DueTask(id: "a", projectID: "p", title: "Calc HW 12 on MyLab, which has a title long enough that it has to be cut off before the end", due: Date().addingTimeInterval(2400)),
                      DueTask(id: "b", projectID: "p", title: "Lab report", due: Date().addingTimeInterval(9000))]

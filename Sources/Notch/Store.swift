@@ -141,6 +141,9 @@ final class NotchStore: ObservableObject {
     /// The volume mixer is showing in place of the music and agents cards.
     @Published var showMixer = false
 
+    /// Set while it's time to walk to class.
+    @Published var leaving: Leaving?
+
     /// Unfinished TickTick tasks for the week, and the ones just ticked here.
     @Published var tasks: [DueTask] = []
     @Published var checkedTasks: Set<String> = []
@@ -212,7 +215,7 @@ final class NotchStore: ObservableObject {
         if limit != nil { return .limit }
         if done != nil { return .done }
         if peek != nil { return .peek }
-        if call != nil || !workingAgents.isEmpty || (track != nil && isPlaying) { return .wings }
+        if leaving != nil || call != nil || !workingAgents.isEmpty || (track != nil && isPlaying) { return .wings }
         return .idle
     }
 

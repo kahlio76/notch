@@ -9,6 +9,8 @@ struct Config: Codable {
     var pinnedApps = ["com.apple.Safari", "com.spotify.client", "md.obsidian", "com.anthropic.claudefordesktop"]
     /// Optional so configs written before this key existed still decode. Missing means on.
     var notifications: Bool?
+    /// The building you leave from when you haven't just been in class, as Apple Maps knows it.
+    var home: String?
 
     static let directory = NSHomeDirectory() + "/.notch"
     static let path = directory + "/config.json"

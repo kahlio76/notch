@@ -23,6 +23,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             DiscordService(store: store),
             Mixer.shared,
             TickTickService(store: store),
+            ClassService(store: store, config: config),
             GrokService(store: store),
             CodexService(store: store),
             UsageService(store: store),

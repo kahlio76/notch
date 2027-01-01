@@ -102,13 +102,31 @@ struct RootView: View {
 
 // MARK: Compact
 
+/// Minutes until class, from when you have to leave. Orange once the walk takes longer than that.
+struct LeavingBadge: View {
+    let leaving: Leaving
+
+    var body: some View {
+        HStack(spacing: 1.5) {
+            Image(systemName: "figure.walk").font(.system(size: 11, weight: .medium))
+            Text("\(leaving.minutes)").font(.system(size: 12.5, weight: .semibold)).monospacedDigit()
+        }
+        .foregroundStyle(leaving.late ? Color.orange : .white)
+        .fixedSize()
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Class in \(leaving.minutes) minutes, time to leave")
+    }
+}
+
 struct WingsView: View {
     @ObservedObject var store: NotchStore
 
     var body: some View {
         HStack(spacing: 0) {
             Group {
-                if let call = store.call {
+                if let leaving = store.leaving {
+                    LeavingBadge(leaving: leaving)
+                } else if let call = store.call {
                     CallBadge(call: call)
                 } else if store.track != nil, store.isPlaying {
                     ArtworkView(image: store.artwork, corner: 5).frame(width: 22, height: 22)

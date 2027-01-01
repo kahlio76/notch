@@ -64,6 +64,16 @@ The sign-in is kept in the Keychain. Notch never needs your password, a bot toke
 mic is "You". A group call can't be split into people, and you still light up if you talk while muted.
 Loudness is all it reads, and nothing is recorded. macOS asks for the microphone on the first call.
 
+## Time to leave for class
+
+When it's time to walk to your next class, a small countdown to its start sits beside the notch, then goes away
+when class begins. It turns orange once the walk takes longer than the time left. Classes come from the Mac's
+calendars: any event with a course number in its title ("BIOL 11000") and a building as its location.
+
+The walk is Apple Maps' time from your last class's building, so those building names go to Apple. Two classes
+in a row in one building show nothing. After more than 90 minutes free it starts from `home` in
+`~/.notch/config.json` (a building name), or assumes 15 minutes without one.
+
 ## Due next
 
 When something in TickTick is due within 24 hours, the open panel shows a line for the soonest one. The circle
