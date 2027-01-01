@@ -86,7 +86,8 @@ final class NotchWindowController {
         if let left = screen.auxiliaryTopLeftArea, let right = screen.auxiliaryTopRightArea, screen.safeAreaInsets.top > 0 {
             // A hair bigger than the real notch, so no sliver of it shows past the drawn edge.
             store.notchWidth = screen.frame.width - left.width - right.width + 2
-            store.notchHeight = screen.safeAreaInsets.top + 1.5
+            // Windows start 1 pt below the real notch, so any taller would overlap them.
+            store.notchHeight = screen.safeAreaInsets.top + 1
         } else {
             // A display with no notch gets a drawn one the height of its menu bar.
             store.notchWidth = 185
