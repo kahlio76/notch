@@ -141,6 +141,9 @@ final class NotchStore: ObservableObject {
     /// The volume mixer is showing in place of the music and agents cards.
     @Published var showMixer = false
 
+    /// Where the music is coming out.
+    @Published var output: AudioOutput?
+
     /// Set while it's time to walk to class.
     @Published var leaving: Leaving?
 

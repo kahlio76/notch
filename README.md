@@ -82,6 +82,12 @@ notifications, overdue tasks stay out, and with nothing due there's no line. It 
 tasks when you open the notch, so TickTick has to be running. TickTick
 uploads a task you check off here the next time you open it.
 
+## Where the music is playing
+
+Beside the music controls is the speaker or headphones in use. When Spotify is playing but this Mac's copy of it
+is silent, the music is on another Spotify device, and it says "Phone". Spotify doesn't tell other apps on the Mac
+which device it is, so a TV or speaker playing through Spotify says "Phone" too.
+
 ## Volume mixer
 
 The sliders button in the panel sets the volume of each app that has played sound. macOS has no per-app volume,

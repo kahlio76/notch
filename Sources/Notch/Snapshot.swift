@@ -94,6 +94,13 @@ enum Snapshot {
         let faceTime = demo(); faceTime.hovering = true
         faceTime.faceTimeCall = Call(app: .faceTime, title: "FaceTime", people: [CallPerson(id: "them", name: "Them", speaking: true), CallPerson(id: "you", name: "You")])
         cases.append(("call-facetime", faceTime))
+        for (name, output) in [("out-mac", AudioOutput(device: "MacBook Air Speakers", connection: .builtIn)),
+                               ("out-airpods", AudioOutput(device: "Sam’s AirPods Pro", connection: .bluetooth)),
+                               ("out-long", AudioOutput(device: "External Headphones", connection: .builtIn)),
+                               ("out-phone", .elsewhere)] {
+            let music = demo(); music.hovering = true; music.output = output
+            cases.append((name, music))
+        }
         for (name, minutes, late) in [("leaving", 12, false), ("leaving-late", 8, true)] {
             let walk = demo(); walk.leaving = Leaving(minutes: minutes, late: late)
             cases.append((name, walk))

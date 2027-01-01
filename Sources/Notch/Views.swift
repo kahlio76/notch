@@ -426,15 +426,27 @@ struct MusicCard: View {
                     }
                     Spacer(minLength: 0)
                     if store.track != nil {
-                        HStack(spacing: 18) {
-                            IconButton(symbol: "backward.fill", color: matte.primary, help: "Previous") { MusicService.send("previous track") }
-                            IconButton(symbol: store.isPlaying ? "pause.fill" : "play.fill", color: matte.primary, help: "Play or pause") { MusicService.send("playpause") }
-                            IconButton(symbol: "forward.fill", color: matte.primary, help: "Next") { MusicService.send("next track") }
+                        HStack(spacing: 8) {
+                            HStack(spacing: 14) {
+                                IconButton(symbol: "backward.fill", color: matte.primary, help: "Previous") { MusicService.send("previous track") }
+                                IconButton(symbol: store.isPlaying ? "pause.fill" : "play.fill", color: matte.primary, help: "Play or pause") { MusicService.send("playpause") }
+                                IconButton(symbol: "forward.fill", color: matte.primary, help: "Next") { MusicService.send("next track") }
+                            }
+                            Spacer(minLength: 0)
+                            if let output = store.output {
+                                HStack(spacing: 4) {
+                                    Image(systemName: output.symbol).font(.system(size: 10.5))
+                                    Text(output.name).font(.system(size: 10.5, weight: .medium)).truncationMode(.tail)
+                                        .minimumScaleFactor(0.85)
+                                }
+                                .foregroundStyle(matte.secondary)
+                                .help("Playing on " + (output == .elsewhere ? "your phone or another device" : output.name))
+                            }
                         }
                     }
                 }
                 .lineLimit(1)
-                Spacer(minLength: 0)
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
     }
