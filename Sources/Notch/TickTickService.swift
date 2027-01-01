@@ -30,8 +30,8 @@ final class TickTickService {
             .store(in: &subscriptions)
     }
 
-    private func read(force: Bool = false) {
-        guard running, !reading, force || Date().timeIntervalSince(lastRead) > 20 else { return }
+    private func read() {
+        guard running, !reading, Date().timeIntervalSince(lastRead) > 20 else { return }
         reading = true
         Script.queue.async { [weak self] in
             let tasks = Self.fetch()
@@ -75,6 +75,7 @@ final class TickTickService {
 
     private func complete(_ task: DueTask) {
         checking[task.id] = nil
+        reading = true // keeps a read from landing halfway through
         Script.queue.async { [weak self] in
             // TickTick only has a toggle, so make sure it's still unfinished: if you already did it on
             // your phone, toggling would bring it back.
@@ -85,13 +86,16 @@ final class TickTickService {
             }
             DispatchQueue.main.async {
                 guard let self else { return }
+                self.reading = false
                 if done {
                     self.store.tasks.removeAll { $0.id == task.id }
+                    // TickTick can list a task for a moment after finishing it, so don't ask again yet.
+                    self.lastRead = Date()
                 } else {
+                    self.lastRead = .distantPast
                     NSSound.beep()
                 }
                 self.store.checkedTasks.remove(task.id)
-                self.read(force: true)
             }
         }
     }

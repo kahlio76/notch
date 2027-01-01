@@ -69,7 +69,8 @@ Loudness is all it reads, and nothing is recorded. macOS asks for the microphone
 When something in TickTick is due within 24 hours, the open panel shows a line for the soonest one. The circle
 checks it off (click again within 3 seconds to take it back), and the title opens it in TickTick. There are no
 notifications, overdue tasks stay out, and with nothing due there's no line. It asks the TickTick app for its
-tasks when you open the notch, so TickTick has to be running.
+tasks when you open the notch, so TickTick has to be running. TickTick
+uploads a task you check off here the next time you open it.
 
 ## Volume mixer
 
