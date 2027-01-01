@@ -392,6 +392,9 @@ final class NotchStore: ObservableObject {
 
 
     func show(done banner: DoneBanner) {
+        // You're already looking at Claude, so its banner would only repeat what's on screen.
+        if banner.agent == "Claude Code",
+           NSWorkspace.shared.frontmostApplication?.bundleIdentifier == "com.anthropic.claudefordesktop" { return }
         done = banner
         bannerUnderMouse = false
         doneTimer?.invalidate()
