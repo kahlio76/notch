@@ -88,7 +88,9 @@ struct CallRow: View {
     /// A big channel doesn't fit, so whoever is talking comes first and the rest are counted.
     private var shown: [CallPerson] {
         guard call.people.count > 7 else { return call.people }
-        return Array((call.people.filter(\.speaking) + call.people.filter { !$0.speaking }).prefix(6))
+        // You stay in view, so your mute button does too.
+        let others = call.people.filter { $0.id != call.me }
+        return Array((call.people.filter { $0.id == call.me } + others.filter(\.speaking) + others.filter { !$0.speaking }).prefix(6))
     }
 
     var body: some View {
@@ -103,6 +105,7 @@ struct CallRow: View {
             Spacer(minLength: 4)
             HStack(spacing: 4) {
                 ForEach(shown) { person in
+                    let mine = person.id == call.me
                     VStack(spacing: 4) {
                         AvatarView(person: person, size: 24)
                             .overlay(alignment: .bottomTrailing) {
@@ -117,7 +120,9 @@ struct CallRow: View {
                             .lineLimit(1).truncationMode(.tail)
                     }
                     .frame(width: 52)
-                    .help(person.name)
+                    .contentShape(Rectangle())
+                    .onTapGesture { if mine { DiscordService.shared?.toggleMute() } }
+                    .help(mine ? person.muted ? "Unmute yourself" : "Mute yourself" : person.name)
                 }
                 if hidden > 0 {
                     Text("+\(hidden)").font(.system(size: 11, weight: .medium)).foregroundStyle(matte.secondary).frame(width: 30)

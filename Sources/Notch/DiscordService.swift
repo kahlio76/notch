@@ -14,6 +14,8 @@ final class DiscordService {
     /// Only ask Discord to show its approval window when you picked Connect, never on its own.
     private var userAsked = false
     private var refreshed = false
+    /// Waiting for you to approve muting, on top of the sign-in that already works.
+    private var upgrading = false
     private var retry: DispatchWorkItem?
     /// People who just left, held briefly in case it was only a dropped connection.
     private var leaving: [String: DispatchWorkItem] = [:]
@@ -64,6 +66,23 @@ final class DiscordService {
         }
     }
 
+    /// The first time, Discord asks you to approve it.
+    func toggleMute() {
+        guard let clientID, connection != nil else { return }
+        if tokens?.scope?.contains(DiscordSession.muteScope) == true {
+            if let body = session.toggleMute() { write(1, body) }
+        } else if !upgrading {
+            upgrading = true
+            verifier = PKCE.random()
+            write(1, session.authorize(clientID: clientID, challenge: PKCE.challenge(verifier), muting: true))
+        }
+    }
+
+    private func muteUnavailable(_ detail: String) {
+        upgrading = false
+        say("Discord won't let Notch mute you", detail)
+    }
+
     func disconnect() {
         tokens = nil
         Tokens.save(nil, "discord")
@@ -93,6 +112,7 @@ final class DiscordService {
         connection?.stateUpdateHandler = nil
         connection?.cancel()
         connection = nil
+        upgrading = false
         forgetLeaving()
         if store.discordCall != nil { store.discordCall = nil }
     }
@@ -180,7 +200,9 @@ final class DiscordService {
             refreshed = true
             requestToken(["grant_type": "refresh_token", "refresh_token": refresh])
         case .authorizationFailed(let reason):
-            fail(reason)
+            upgrading ? muteUnavailable(reason) : fail(reason)
+        case .muteFailed(let reason):
+            muteUnavailable(reason)
         case .joined(let person):
             if let work = leaving.removeValue(forKey: person.id) { return work.cancel() }
             announce(person, "joined")
@@ -217,12 +239,15 @@ final class DiscordService {
                 guard let self else { return }
                 let json = data.flatMap { try? JSONSerialization.jsonObject(with: $0) } as? [String: Any]
                 if let access = json?["access_token"] as? String, let refresh = json?["refresh_token"] as? String {
-                    let tokens = Tokens(access: access, refresh: refresh)
+                    let tokens = Tokens(access: access, refresh: refresh, scope: json?["scope"] as? String ?? self.tokens?.scope)
                     self.tokens = tokens
                     Tokens.save(tokens, "discord")
                     self.userAsked = false
                     self.refreshed = false
-                    self.write(1, self.session.authenticate(access))
+                    // A connection can't sign in twice, so the new sign-in needs a new one.
+                    if self.upgrading { self.connect() } else { self.write(1, self.session.authenticate(access)) }
+                } else if self.upgrading {
+                    self.muteUnavailable("The approval didn't go through. Try again in a minute.")
                 } else if error != nil || (response as? HTTPURLResponse)?.statusCode ?? 500 >= 500 {
                     // Offline or Discord is down: keep the sign-in and try again later.
                     self.refreshed = false

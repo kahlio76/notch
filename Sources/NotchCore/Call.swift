@@ -24,12 +24,15 @@ public struct Call: Equatable {
     public var people: [CallPerson]
     /// Whoever spoke last, so the compact notch has someone to show between sentences.
     public var lastSpeaker: String?
+    /// Your own id, when the app lets Notch mute you.
+    public var me: String?
 
-    public init(app: App, title: String, people: [CallPerson], lastSpeaker: String? = nil) {
+    public init(app: App, title: String, people: [CallPerson], lastSpeaker: String? = nil, me: String? = nil) {
         self.app = app
         self.title = title
         self.people = people
         self.lastSpeaker = lastSpeaker
+        self.me = me
     }
 
     public mutating func set(speaking: Bool, id: String) {

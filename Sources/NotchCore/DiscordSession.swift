@@ -33,29 +33,40 @@ public struct DiscordSession {
         case exchange(code: String)
         case tokenRejected
         case authorizationFailed(String)
+        case muteFailed(String)
         /// Someone else came into or left the call you're in.
         case joined(CallPerson)
         case left(CallPerson)
     }
 
     public static let scopes = ["rpc", "rpc.voice.read", "identify"]
+    /// Only asked for once you mute yourself from the notch.
+    public static let muteScope = "rpc.voice.write"
 
     public private(set) var call: Call?
     private var token: String?
     private var channelID: String?
     private var myID: String?
     private var nonce = 0
+    /// You muted or deafened yourself, as opposed to the server doing it.
+    private var silenced = false
 
     public init(token: String?) { self.token = token }
 
-    public mutating func authorize(clientID: String, challenge: String) -> [String: Any] {
-        command("AUTHORIZE", ["client_id": clientID, "scopes": Self.scopes,
+    public mutating func authorize(clientID: String, challenge: String, muting: Bool = false) -> [String: Any] {
+        command("AUTHORIZE", ["client_id": clientID, "scopes": Self.scopes + (muting ? [Self.muteScope] : []),
                               "code_challenge": challenge, "code_challenge_method": "S256"])
     }
 
     public mutating func authenticate(_ token: String) -> [String: Any] {
         self.token = token
         return command("AUTHENTICATE", ["access_token": token])
+    }
+
+    /// Mutes you, or turns your mic (and sound) back on. Nil outside a call.
+    public mutating func toggleMute() -> [String: Any]? {
+        guard call != nil, myID != nil else { return nil }
+        return command("SET_VOICE_SETTINGS", silenced ? ["mute": false, "deaf": false] : ["mute": true])
     }
 
     public mutating func receive(_ message: [String: Any]) -> [Action] {
@@ -72,6 +83,8 @@ public struct DiscordSession {
                     .send(command("GET_SELECTED_VOICE_CHANNEL", [:]))]
         case "GET_SELECTED_VOICE_CHANNEL":
             return event == "ERROR" ? [] : select(data)
+        case "SET_VOICE_SETTINGS":
+            return event == "ERROR" ? [.muteFailed(data?["message"] as? String ?? "Discord didn't say why.")] : []
         case "DISPATCH":
             return dispatch(event, data ?? [:])
         default:
@@ -90,6 +103,7 @@ public struct DiscordSession {
             return [.send(command("GET_SELECTED_VOICE_CHANNEL", [:]))]
         case "VOICE_STATE_CREATE", "VOICE_STATE_UPDATE":
             guard var person = Self.person(data), call != nil else { return [] }
+            noteMine([data])
             if let index = call?.people.firstIndex(where: { $0.id == person.id }) {
                 person.speaking = call?.people[index].speaking ?? false
                 call?.people[index] = person
@@ -124,8 +138,15 @@ public struct DiscordSession {
         }
         let name = channel["name"] as? String ?? ""
         let states = channel["voice_states"] as? [[String: Any]] ?? []
-        call = Call(app: .discord, title: name.isEmpty ? "Discord call" : name, people: states.compactMap(Self.person))
+        call = Call(app: .discord, title: name.isEmpty ? "Discord call" : name, people: states.compactMap(Self.person), me: myID)
+        noteMine(states)
         return actions
+    }
+
+    private mutating func noteMine(_ states: [[String: Any]]) {
+        guard let myID, let mine = states.first(where: { ($0["user"] as? [String: Any])?["id"] as? String == myID }) else { return }
+        let state = mine["voice_state"] as? [String: Any] ?? [:]
+        silenced = state["self_mute"] as? Bool == true || state["self_deaf"] as? Bool == true
     }
 
     private mutating func subscriptions(_ name: String, _ channel: String) -> [Action] {
