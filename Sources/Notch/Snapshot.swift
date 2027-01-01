@@ -94,6 +94,14 @@ enum Snapshot {
         let faceTime = demo(); faceTime.hovering = true
         faceTime.faceTimeCall = Call(app: .faceTime, title: "FaceTime", people: [CallPerson(id: "them", name: "Them", speaking: true), CallPerson(id: "you", name: "You")])
         cases.append(("call-facetime", faceTime))
+        let due = demo(); due.hovering = true
+        due.tasks = [DueTask(id: "a", projectID: "p", title: "Calc HW 12 on MyLab, which has a title long enough that it has to be cut off before the end", due: Date().addingTimeInterval(2400)),
+                     DueTask(id: "b", projectID: "p", title: "Lab report", due: Date().addingTimeInterval(9000))]
+        cases.append(("due", due))
+        let tall = demo(); tall.hovering = true; tall.activeSlider = .volume; tall.discordCall = discord.discordCall
+        tall.tasks = [DueTask(id: "a", projectID: "p", title: "Lab report", due: Date().addingTimeInterval(9000))]
+        tall.checkedTasks = ["a"]
+        cases.append(("due-tallest", tall))
         people[1].speaking = true
         let talking = demo(); talking.discordCall = Call(app: .discord, title: "Lounge", people: people)
         cases.append(("wings-call", talking))

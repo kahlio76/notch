@@ -324,6 +324,11 @@ struct WidgetsView: View {
             }
             .frame(height: NotchStore.cardsHeight)
             .padding(.top, 8)
+            let due = store.dueTasks
+            if let next = due.first {
+                DueRow(store: store, task: next, more: due.count - 1)
+                    .frame(height: NotchStore.dueRowHeight).padding(.top, 8)
+            }
             if store.track != nil {
                 LyricsView(store: store, matte: matte).frame(height: 50)
             }

@@ -64,6 +64,13 @@ The sign-in is kept in the Keychain. Notch never needs your password, a bot toke
 mic is "You". A group call can't be split into people, and you still light up if you talk while muted.
 Loudness is all it reads, and nothing is recorded. macOS asks for the microphone on the first call.
 
+## Due next
+
+When something in TickTick is due within 24 hours, the open panel shows a line for the soonest one. The circle
+checks it off (click again within 3 seconds to take it back), and the title opens it in TickTick. There are no
+notifications, overdue tasks stay out, and with nothing due there's no line. It asks the TickTick app for its
+tasks when you open the notch, so TickTick has to be running.
+
 ## Volume mixer
 
 The sliders button in the panel sets the volume of each app that has played sound. macOS has no per-app volume,

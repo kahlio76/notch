@@ -22,6 +22,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             FaceTimeService(store: store),
             DiscordService(store: store),
             Mixer.shared,
+            TickTickService(store: store),
             GrokService(store: store),
             CodexService(store: store),
             UsageService(store: store),
