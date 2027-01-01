@@ -18,12 +18,21 @@ public struct SpotifyDevice: Equatable {
     public static func parse(_ json: Data) -> [SpotifyDevice]? {
         guard let root = (try? JSONSerialization.jsonObject(with: json)) as? [String: Any],
               let devices = root["devices"] as? [[String: Any]] else { return nil }
-        return devices.compactMap { device in
-            guard let id = device["id"] as? String, let name = device["name"] as? String,
-                  device["is_restricted"] as? Bool != true else { return nil }
-            return SpotifyDevice(id: id, name: name, type: (device["type"] as? String ?? "").lowercased(),
-                                 active: device["is_active"] as? Bool ?? false)
-        }
+        return devices.compactMap(SpotifyDevice.init)
+    }
+
+    /// Reads `/me/player`: the device in use, and whether it's playing.
+    public static func playing(_ json: Data) -> (device: SpotifyDevice, playing: Bool)? {
+        guard let root = (try? JSONSerialization.jsonObject(with: json)) as? [String: Any],
+              let device = (root["device"] as? [String: Any]).flatMap(SpotifyDevice.init) else { return nil }
+        return (device, root["is_playing"] as? Bool ?? false)
+    }
+
+    private init?(_ device: [String: Any]) {
+        guard let id = device["id"] as? String, let name = device["name"] as? String,
+              device["is_restricted"] as? Bool != true else { return nil }
+        self.init(id: id, name: name, type: (device["type"] as? String ?? "").lowercased(),
+                  active: device["is_active"] as? Bool ?? false)
     }
 
     /// Yours to carry around. TVs and speakers can belong to anyone on the same Wi-Fi.

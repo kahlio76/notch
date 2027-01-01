@@ -84,7 +84,7 @@ struct RootView: View {
             (isPanel ? Matte(scheme: scheme).panel : Color.black)
             if isPanel { PanelView(store: store).transition(contentTransition) }
             if surface == .wings { WingsView(store: store).transition(contentTransition) }
-            if surface == .peek, let peek = store.peek { PeekView(peek: peek, top: store.notchHeight).transition(contentTransition) }
+            if surface == .peek, let peek = store.peek { PeekView(peek: peek, top: store.notchHeight, accept: store.acceptPeek).transition(contentTransition) }
             // The hardware notch stays black in either theme.
             UnevenRoundedRectangle(bottomLeadingRadius: 10, bottomTrailingRadius: 10)
                 .fill(Color.black)
@@ -188,6 +188,7 @@ struct WingsView: View {
 struct PeekView: View {
     let peek: Peek
     let top: CGFloat
+    var accept: () -> Void = {}
 
     var body: some View {
         HStack(spacing: 7) {
@@ -200,9 +201,19 @@ struct PeekView: View {
             }
             Text(peek.title).font(.system(size: 12.5, weight: .semibold)).foregroundStyle(.white)
             Text(peek.detail).font(.system(size: 12)).foregroundStyle(.white.opacity(0.55))
+            if let offer = peek.offer {
+                Button(action: accept) {
+                    Text(offer.title).font(.system(size: 11.5, weight: .semibold)).foregroundStyle(.black)
+                        .padding(.horizontal, 9).frame(height: 20)
+                        .background(Capsule().fill(.white)).contentShape(Capsule())
+                }
+                .buttonStyle(.plain)
+                .layoutPriority(1)
+            }
         }
         .lineLimit(1)
-        .padding(.top, top + 7)
+        .padding(.horizontal, 12)
+        .padding(.top, top + (peek.offer == nil ? 7 : 5))
     }
 }
 
@@ -438,6 +449,8 @@ struct ArtworkView: View {
 
 struct MusicCard: View {
     @ObservedObject var store: NotchStore
+    /// The mouse is on the album art.
+    @State var onArt = false
     @Environment(\.colorScheme) private var scheme
 
     var body: some View {
@@ -445,47 +458,61 @@ struct MusicCard: View {
         Card {
             HStack(spacing: 12) {
                 ArtworkView(image: store.track == nil ? nil : store.artwork, corner: 10).frame(width: 80, height: 80)
-                VStack(alignment: .leading, spacing: 2) {
-                    if let track = store.track {
-                        Text(track.name).font(.system(size: 13, weight: .semibold)).foregroundStyle(matte.primary)
-                        Text(track.artist).font(.system(size: 12)).foregroundStyle(matte.secondary)
-                    } else if store.musicNeedsPermission {
-                        Text("Spotify needs permission").font(.system(size: 13, weight: .semibold)).foregroundStyle(matte.primary)
-                        Text("Allow Notch under Privacy & Security → Automation").font(.system(size: 11)).foregroundStyle(matte.secondary)
-                    } else {
-                        Text("Nothing playing").font(.system(size: 13, weight: .semibold)).foregroundStyle(matte.primary)
-                        Text(store.spotifyRunning ? "Press play in Spotify" : "Spotify isn't open").font(.system(size: 12)).foregroundStyle(matte.secondary)
-                    }
-                    Spacer(minLength: 0)
-                    if store.track != nil {
-                        HStack(spacing: 8) {
-                            HStack(spacing: 14) {
-                                IconButton(symbol: "backward.fill", color: matte.primary, help: "Previous") { MusicService.send("previous track") }
-                                IconButton(symbol: store.isPlaying ? "pause.fill" : "play.fill", color: matte.primary, help: "Play or pause") { MusicService.send("playpause") }
-                                IconButton(symbol: "forward.fill", color: matte.primary, help: "Next") { MusicService.send("next track") }
+                    .background(HoverArea {
+                        onArt = $0
+                        if $0 { SongService.shared?.loadQueue() }
+                    })
+                if onArt, store.track != nil, !store.upNext.isEmpty {
+                    UpNextView(songs: store.upNext, matte: matte).lineLimit(1)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+                } else {
+                    VStack(alignment: .leading, spacing: 2) {
+                        if let track = store.track {
+                            HStack(spacing: 4) {
+                                Text(track.name).font(.system(size: 13, weight: .semibold)).foregroundStyle(matte.primary)
+                                Spacer(minLength: 0)
+                                if let heart = store.heart { HeartButton(heart: heart, matte: matte) }
                             }
-                            Spacer(minLength: 0)
-                            if let output = store.output {
-                                Button {
-                                    // After the click is done, since the menu blocks until it closes.
-                                    DispatchQueue.main.async { OutputService.shared?.openMenu() }
-                                } label: {
-                                    HStack(spacing: 4) {
-                                        Image(systemName: output.symbol).font(.system(size: 10.5))
-                                        Text(output.name).font(.system(size: 10.5, weight: .medium)).truncationMode(.tail)
-                                            .minimumScaleFactor(0.85)
-                                    }
-                                    .foregroundStyle(matte.secondary)
-                                    .frame(height: 22).contentShape(Rectangle())
+                            Text(track.artist).font(.system(size: 12)).foregroundStyle(matte.secondary)
+                        } else if store.musicNeedsPermission {
+                            Text("Spotify needs permission").font(.system(size: 13, weight: .semibold)).foregroundStyle(matte.primary)
+                            Text("Allow Notch under Privacy & Security → Automation").font(.system(size: 11)).foregroundStyle(matte.secondary)
+                        } else {
+                            Text("Nothing playing").font(.system(size: 13, weight: .semibold)).foregroundStyle(matte.primary)
+                            Text(store.spotifyRunning ? "Press play in Spotify" : "Spotify isn't open").font(.system(size: 12)).foregroundStyle(matte.secondary)
+                        }
+                        Spacer(minLength: 0)
+                        if let track = store.track {
+                            if track.duration > 0 { ScrubBar(store: store, duration: track.duration, matte: matte).padding(.bottom, 3) }
+                            HStack(spacing: 8) {
+                                HStack(spacing: 14) {
+                                    IconButton(symbol: "backward.fill", color: matte.primary, help: "Previous") { MusicService.send("previous track") }
+                                    IconButton(symbol: store.isPlaying ? "pause.fill" : "play.fill", color: matte.primary, help: "Play or pause") { MusicService.send("playpause") }
+                                    IconButton(symbol: "forward.fill", color: matte.primary, help: "Next") { MusicService.send("next track") }
                                 }
-                                .buttonStyle(.plain)
-                                .help("Playing on " + (output == .elsewhere ? "your phone or another device" : output.name) + ". Click to switch.")
+                                Spacer(minLength: 0)
+                                if let output = store.output {
+                                    Button {
+                                        // After the click is done, since the menu blocks until it closes.
+                                        DispatchQueue.main.async { OutputService.shared?.openMenu() }
+                                    } label: {
+                                        HStack(spacing: 4) {
+                                            Image(systemName: output.symbol).font(.system(size: 10.5))
+                                            Text(store.outputBattery.map { "\($0)%" } ?? output.name).font(.system(size: 10.5, weight: .medium)).truncationMode(.tail)
+                                                .minimumScaleFactor(0.85)
+                                        }
+                                        .foregroundStyle(store.outputBattery == nil ? matte.secondary : .orange)
+                                        .frame(height: 22).contentShape(Rectangle())
+                                    }
+                                    .buttonStyle(.plain)
+                                    .help("Playing on " + (output == .elsewhere ? "your phone or another device" : output.name) + (store.outputBattery.map { " with \($0)% battery left" } ?? "") + ". Click to switch.")
+                                }
                             }
                         }
                     }
+                    .lineLimit(1)
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                .lineLimit(1)
-                .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
     }

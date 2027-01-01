@@ -20,6 +20,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             MusicService(store: store),
             AudioTap(store: store),
             OutputService(store: store),
+            SongService(store: store),
             FaceTimeService(store: store),
             DiscordService(store: store),
             Mixer.shared,

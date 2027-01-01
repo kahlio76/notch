@@ -101,6 +101,16 @@ enum Snapshot {
             let music = demo(); music.hovering = true; music.output = output
             cases.append((name, music))
         }
+        for (name, heart) in [("heart-on", Heart.on), ("heart-off", .off)] {
+            let song = demo(); song.hovering = true; song.heart = heart; song.output = AudioOutput(device: "AirPods Pro", connection: .bluetooth)
+            song.positionAnchor = (71, Date())
+            if heart == .off { song.track?.name = "A song with a name that is much too long to fit" }
+            cases.append((name, song))
+        }
+        let low = demo(); low.hovering = true; low.output = AudioOutput(device: "AirPods Pro", connection: .bluetooth); low.outputBattery = 14
+        cases.append(("battery", low))
+        let offer = demo(); offer.peek = Peek(symbol: "iphone", title: "iPhone", detail: "playing", offer: PeekOffer(title: "Play here") {})
+        cases.append(("play-here", offer))
         for (name, minutes, late) in [("leaving", 12, false), ("leaving-late", 8, true)] {
             let walk = demo(); walk.leaving = Leaving(minutes: minutes, late: late)
             cases.append((name, walk))

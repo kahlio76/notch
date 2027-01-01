@@ -129,7 +129,7 @@ final class NotchWindowController {
 
     private func mouseMoved() {
         updateMouseThrough()
-        guard !store.menuOpen else { return }
+        guard !store.holdOpen else { return }
         let mouse = NSEvent.mouseLocation
         let screen = self.screen.frame
         let size = store.surfaceSize
@@ -137,7 +137,7 @@ final class NotchWindowController {
                            width: size.width, height: size.height + 2)
         // A banner (done, limit, notification) stays put under the mouse instead of giving way to the
         // hover panel, so its buttons and reply box can be used; the done banner also holds still.
-        let banner = [.alert, .limit, .done].contains(store.surface)
+        let banner = [.alert, .limit, .done].contains(store.surface) || (store.surface == .peek && store.peek?.offer != nil)
         if banner, !store.hovering {
             store.bannerHovered(shape.insetBy(dx: -14, dy: -14).contains(mouse))
             cancelHover()

@@ -7,6 +7,8 @@ import Security
 struct Tokens: Codable {
     var access: String
     var refresh: String
+    /// What the sign-in allows. Missing from ones saved before Notch kept track.
+    var scope: String? = nil
 
     private static func query(_ service: String) -> [String: Any] {
         [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: "io.github.kahlio76.notch." + service,

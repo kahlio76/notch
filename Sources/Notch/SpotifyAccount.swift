@@ -12,7 +12,10 @@ final class SpotifyAccount {
     static let redirect = "http://127.0.0.1:\(port)/callback"
 
     private static let idKey = "spotifyClientID"
-    private var tokens = Tokens.load("spotify")
+    /// Where the sign-in is kept in the Keychain.
+    static var keychain = "spotify"
+    private static let scopes = "user-read-playback-state user-modify-playback-state user-library-read user-library-modify"
+    private var tokens = Tokens.load(SpotifyAccount.keychain)
     private var expires = Date.distantPast
     private var refreshing: [(Bool) -> Void] = []
     private var listener: NWListener?
@@ -25,9 +28,39 @@ final class SpotifyAccount {
         call("GET", "/me/player/devices") { status, data in done(status == 200 ? data.flatMap(SpotifyDevice.parse) : nil) }
     }
 
-    /// Moves the music to a device. It keeps playing, or stays paused.
-    func move(to id: String, _ done: @escaping (Bool) -> Void) {
-        call("PUT", "/me/player", body: ["device_ids": [id]]) { status, _ in done(200..<300 ~= status) }
+    func nowPlaying(_ done: @escaping ((device: SpotifyDevice, playing: Bool)?) -> Void) {
+        call("GET", "/me/player") { status, data in done(status == 200 ? data.flatMap(SpotifyDevice.playing) : nil) }
+    }
+
+    /// Moves the music to a device. It keeps playing, or stays paused, unless told to play.
+    func move(to id: String, play: Bool = false, _ done: @escaping (Bool) -> Void) {
+        call("PUT", "/me/player", body: play ? ["device_ids": [id], "play": true] : ["device_ids": [id]]) { status, _ in done(200..<300 ~= status) }
+    }
+
+    // MARK: Songs
+
+    /// Sign-ins from before the heart button don't cover Liked Songs.
+    var canLike: Bool { tokens?.scope?.contains("user-library-modify") == true }
+
+    func liked(_ uri: String, _ done: @escaping (Bool?) -> Void) {
+        call("GET", "/me/library/contains?uris=" + uri) { status, data in
+            let answer = data.flatMap { try? JSONSerialization.jsonObject(with: $0) } as? [Bool]
+            done(status == 200 ? answer?.first : nil)
+        }
+    }
+
+    func setLiked(_ uri: String, _ liked: Bool, _ done: @escaping (Bool) -> Void) {
+        call(liked ? "PUT" : "DELETE", "/me/library?uris=" + uri) { status, _ in done(200..<300 ~= status) }
+    }
+
+    func queue(_ done: @escaping ([QueuedSong]?) -> Void) {
+        call("GET", "/me/player/queue") { status, data in done(status == 200 ? data.flatMap { QueuedSong.parse($0) } : nil) }
+    }
+
+    func seek(to position: Double) {
+        call("PUT", "/me/player/seek?position_ms=\(Int(position * 1000))") { status, _ in
+            if !(200..<300 ~= status) { NSSound.beep() }
+        }
     }
 
     /// Answers on the main thread, with status 0 when there's no answer.
@@ -77,15 +110,15 @@ final class SpotifyAccount {
                 // Spotify only sometimes sends a new refresh token. Without one, the old one still works.
                 if let access = json?["access_token"] as? String,
                    let refresh = json?["refresh_token"] as? String ?? fields["refresh_token"] {
-                    let tokens = Tokens(access: access, refresh: refresh)
+                    let tokens = Tokens(access: access, refresh: refresh, scope: json?["scope"] as? String ?? self.tokens?.scope)
                     self.tokens = tokens
-                    Tokens.save(tokens, "spotify")
+                    Tokens.save(tokens, Self.keychain)
                     self.expires = Date().addingTimeInterval((json?["expires_in"] as? Double ?? 3600) - 60)
                     return done(true, false)
                 }
                 let refused = (response as? HTTPURLResponse)?.statusCode == 400
                 // Sign-ins run out after six months. Then the menu offers to connect again.
-                if refused { self.disconnect() }
+                if refused, fields["grant_type"] == "refresh_token" { self.disconnect() }
                 done(false, refused)
             }
         }.resume()
@@ -114,10 +147,7 @@ final class SpotifyAccount {
                 return say("That isn't a Client ID", "It's 32 letters and numbers, on your Spotify app's page.")
             }
             UserDefaults.standard.set(id, forKey: Self.idKey)
-            signIn(open: { NSWorkspace.shared.open($0) }) { problem in
-                if let problem { self.say("Couldn't connect to Spotify", problem) }
-                done()
-            }
+            reconnect(done)
         case .alertSecondButtonReturn:
             NSWorkspace.shared.open(URL(string: "https://developer.spotify.com/dashboard")!)
         default:
@@ -125,10 +155,18 @@ final class SpotifyAccount {
         }
     }
 
+    /// Asks for approval in the browser, with the Client ID from last time.
+    func reconnect(_ done: @escaping () -> Void) {
+        signIn(open: { NSWorkspace.shared.open($0) }) { problem in
+            if let problem { self.say("Couldn't connect to Spotify", problem) }
+            done()
+        }
+    }
+
     func disconnect() {
         tokens = nil
         expires = .distantPast
-        Tokens.save(nil, "spotify")
+        Tokens.save(nil, Self.keychain)
     }
 
     private func say(_ title: String, _ detail: String) {
@@ -163,7 +201,7 @@ final class SpotifyAccount {
             case .ready:
                 var page = URLComponents(string: Self.accounts + "/authorize")!
                 page.queryItems = ["client_id": clientID, "response_type": "code", "redirect_uri": Self.redirect, "state": state,
-                                   "scope": "user-read-playback-state user-modify-playback-state",
+                                   "scope": Self.scopes,
                                    "code_challenge_method": "S256", "code_challenge": PKCE.challenge(verifier)]
                     .map { URLQueryItem(name: $0, value: $1) }
                 open(page.url!)

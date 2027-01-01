@@ -11,21 +11,32 @@ final class OutputService {
     private let store: NotchStore
     private var subscriptions = Set<AnyCancellable>()
     private var check: DispatchWorkItem?
-    private var elsewhere = false
+    private(set) var elsewhere = false
     private var devices: [SpotifyDevice] = []
     private var menu: OutputMenu?
+    /// The Mac's output as of the last change, to notice headphones being connected.
+    private var lastOutput = AudioProcesses.defaultDevice(kAudioHardwarePropertyDefaultOutputDevice)
+    private var battery: (device: String, percent: Int)?
+    private var batteryChecked = Date.distantPast
+    private static let lowBattery = 20
     /// Starting, skipping and buffering are silent for a moment too.
     private static let settle: TimeInterval = 2
 
     init(store: NotchStore) {
         self.store = store
         Self.shared = self
-        AudioProcessMonitor.shared.onChange { [weak self] _ in self?.update() }
+        AudioProcessMonitor.shared.onChange { [weak self] deviceChanged in
+            if deviceChanged { self?.outputChanged() }
+            self?.update()
+        }
         store.$isPlaying.removeDuplicates().receive(on: DispatchQueue.main)
             .sink { [weak self] _ in self?.update() }
             .store(in: &subscriptions)
         store.$hovering.removeDuplicates().filter { $0 }
-            .sink { [weak self] _ in self?.loadDevices() }
+            .sink { [weak self] _ in
+                self?.loadDevices()
+                self?.checkBattery()
+            }
             .store(in: &subscriptions)
     }
 
@@ -52,8 +63,60 @@ final class OutputService {
 
     private func show() {
         let remote = devices.first { $0.active && !Self.isThisMac($0) }?.output
-        let output = elsewhere ? remote ?? .elsewhere : Self.macOutputs().first { $0.current }?.output
+        let mac = Self.macOutputs().first { $0.current }
+        let output = elsewhere ? remote ?? .elsewhere : mac?.output
         if store.output != output { store.output = output }
+        let low = battery.flatMap { !elsewhere && $0.device == mac?.name && $0.percent < Self.lowBattery ? $0.percent : nil }
+        if store.outputBattery != low { store.outputBattery = low }
+    }
+
+    // MARK: Headphones
+
+    private func outputChanged() {
+        guard let mac = Self.macOutputs().first(where: \.current), mac.id != lastOutput else { return }
+        lastOutput = mac.id
+        guard mac.bluetooth else { return }
+        batteryChecked = .distantPast
+        checkBattery()
+        offerToPlayHere()
+    }
+
+    /// You put your headphones on at the Mac while your phone is still playing.
+    private func offerToPlayHere() {
+        let account = SpotifyAccount.shared
+        guard account.connected, !(store.isPlaying && Self.spotifyIsAudible) else { return }
+        // Right away, because a phone pauses when its headphones leave.
+        account.nowPlaying { [weak self] now in
+            guard let now, now.playing, now.device.personal, !Self.isThisMac(now.device) else { return }
+            account.devices { devices in
+                // Spotify has to be open on the Mac to play there.
+                guard let self, let here = devices?.first(where: Self.isThisMac) else { return }
+                self.devices = devices ?? []
+                let output = now.device.output
+                self.store.show(peek: Peek(symbol: output.symbol, title: output.name, detail: "playing",
+                                           offer: PeekOffer(title: "Play here") { [weak self] in self?.move(to: here, play: true) }))
+            }
+        }
+    }
+
+    /// Asks macOS at most once a minute, off the main thread.
+    private func checkBattery() {
+        guard Date().timeIntervalSince(batteryChecked) > 60, let mac = Self.macOutputs().first(where: \.current), mac.bluetooth else { return }
+        batteryChecked = Date()
+        DispatchQueue.global(qos: .utility).async { [weak self] in
+            let process = Process(), pipe = Pipe()
+            process.executableURL = URL(fileURLWithPath: "/usr/sbin/system_profiler")
+            process.arguments = ["SPBluetoothDataType", "-json"]
+            process.standardOutput = pipe
+            process.standardError = FileHandle.nullDevice
+            guard (try? process.run()) != nil else { return }
+            let percent = HeadphoneBattery.lowest(of: mac.name, in: pipe.fileHandleForReading.readDataToEndOfFile())
+            process.waitUntilExit()
+            DispatchQueue.main.async {
+                self?.battery = percent.map { (mac.name, $0) }
+                self?.show()
+            }
+        }
     }
 
     private func loadDevices() {
@@ -83,9 +146,9 @@ final class OutputService {
         let menu = OutputMenu { [weak self] in self?.items() ?? [] }
         self.menu = menu
         loadDevices()
-        store.menuOpen = true
+        store.holdOpen = true
         menu.popUp(positioning: nil, at: NSEvent.mouseLocation, in: nil)
-        store.menuOpen = false
+        store.holdOpen = false
         self.menu = nil
     }
 
@@ -125,12 +188,14 @@ final class OutputService {
     }
 
     func pick(_ mac: MacOutput) {
+        // You're choosing already, so there's no need to offer.
+        lastOutput = mac.id
         if !AudioProcesses.setDefaultOutput(mac.id) { NSSound.beep() }
         if elsewhere, let here = devices.first(where: Self.isThisMac) { move(to: here) } else { show() }
     }
 
-    private func move(to device: SpotifyDevice) {
-        SpotifyAccount.shared.move(to: device.id) { [weak self] ok in
+    private func move(to device: SpotifyDevice, play: Bool = false) {
+        SpotifyAccount.shared.move(to: device.id, play: play) { [weak self] ok in
             guard let self else { return }
             guard ok else { return NSSound.beep() }
             for index in self.devices.indices { self.devices[index].active = self.devices[index].id == device.id }
@@ -146,6 +211,7 @@ final class OutputService {
         var name: String
         var output: AudioOutput
         var current: Bool
+        var bluetooth: Bool
     }
 
     static func macOutputs() -> [MacOutput] {
@@ -160,7 +226,8 @@ final class OutputService {
             case kAudioDeviceTransportTypeHDMI, kAudioDeviceTransportTypeDisplayPort: connection = .display
             default: connection = .other
             }
-            return MacOutput(id: device, name: name, output: AudioOutput(device: name, connection: connection), current: device == current)
+            return MacOutput(id: device, name: name, output: AudioOutput(device: name, connection: connection), current: device == current,
+                             bluetooth: connection == .bluetooth)
         }
     }
 }

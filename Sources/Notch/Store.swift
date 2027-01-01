@@ -31,6 +31,14 @@ struct Peek: Equatable {
     var person: CallPerson?
     var title: String
     var detail: String
+    /// A button, which also keeps the peek up longer.
+    var offer: PeekOffer?
+}
+
+struct PeekOffer: Equatable {
+    var title: String
+    var accept: () -> Void
+    static func == (a: PeekOffer, b: PeekOffer) -> Bool { a.title == b.title }
 }
 
 struct ApprovalRequest: Identifiable {
@@ -123,6 +131,7 @@ final class NotchStore: ObservableObject {
 
     @Published var peek: Peek?
     private var peekQueue: [Peek] = []
+    private var peekTimer: Timer?
     @Published var alert: NotchAlert?
     private var alertQueue: [NotchAlert] = []
     private var alertTimer: Timer?
@@ -143,8 +152,13 @@ final class NotchStore: ObservableObject {
 
     /// Where the music is coming out.
     @Published var output: AudioOutput?
-    /// Keeps the panel open while the mouse is in a menu that reaches past it.
-    var menuOpen = false
+    /// Keeps the panel open while the mouse is in a menu that reaches past it, or dragging.
+    var holdOpen = false
+    /// Nil when there's no Spotify account, or the song can't be liked.
+    @Published var heart: Heart?
+    @Published var upNext: [QueuedSong] = []
+    /// Only set when the headphones are running low.
+    @Published var outputBattery: Int?
 
     /// Set while it's time to walk to class.
     @Published var leaving: Leaving?
@@ -263,11 +277,20 @@ final class NotchStore: ObservableObject {
 
     private func present(_ new: Peek) {
         peek = new
-        DispatchQueue.main.asyncAfter(deadline: .now() + 2.4) { [weak self] in
-            guard let self else { return }
-            self.peek = nil
-            if !self.peekQueue.isEmpty { self.present(self.peekQueue.removeFirst()) }
-        }
+        peekTimer?.invalidate()
+        peekTimer = Timer.scheduledTimer(withTimeInterval: new.offer == nil ? 2.4 : 7, repeats: false) { [weak self] _ in self?.dismissPeek() }
+    }
+
+    private func dismissPeek() {
+        peekTimer?.invalidate()
+        peek = nil
+        if !peekQueue.isEmpty { present(peekQueue.removeFirst()) }
+    }
+
+    func acceptPeek() {
+        let offer = peek?.offer
+        dismissPeek()
+        offer?.accept()
     }
 
     // MARK: Notifications

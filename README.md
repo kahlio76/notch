@@ -60,6 +60,9 @@ peeks with their picture, except in channels of more than 10 people or when they
 
 The sign-in is kept in the Keychain. Notch never needs your password, a bot token or the client secret.
 
+Click your own picture to mute or unmute yourself. Discord asks you to approve that the first time. Discord undoes
+what an app changed when that app goes away, so **quitting Notch can unmute you** if you muted yourself here.
+
 **FaceTime** has no way to ask who is on a call, so Notch goes by sound: the call's audio is "Them" and your
 mic is "You". A group call can't be split into people, and you still light up if you talk while muted.
 Loudness is all it reads, and nothing is recorded. macOS asks for the microphone on the first call.
@@ -99,6 +102,17 @@ Spotify Premium and a free client ID:
 The sign-in is kept in the Keychain and Notch never needs the client secret. Spotify ends it after six months, and
 then you connect again. A phone is only listed while its Spotify app is open. TVs and
 speakers are in a submenu, because on shared Wi-Fi they may not be yours.
+
+The account also adds:
+
+- **A heart** that puts the song in your Liked Songs, or takes it out. If you connected before the heart existed,
+  the first click asks for approval again in your browser.
+- **Up next**: hold the mouse over the album art to see the next three songs.
+- **Play here**: connect headphones to the Mac while your phone is playing, and the notch offers for a few seconds to
+  move the music over. Spotify has to be open on the Mac.
+
+Without an account you still get the progress bar, which you can drag, and the battery of Bluetooth headphones,
+which replaces their name once an earbud is under 20%.
 
 Without an account, music that's playing but silent on this Mac just says "Phone", even if it's on a TV.
 
