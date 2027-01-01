@@ -80,6 +80,24 @@ enum Snapshot {
         three.grok = GrokStatus(running: true, working: true, line: "Logging the paninis", bot: "Dietition", color: "orange")
         cases.append(("wings-three", three))
 
+        var people = ["Sam", "Alex", "Jordan Lee", "Priya"].map { CallPerson(id: $0, name: $0) }
+        people[0].speaking = true
+        people[2].muted = true
+        let discord = demo(); discord.hovering = true
+        discord.discordCall = Call(app: .discord, title: "Lounge", people: people, lastSpeaker: "Sam")
+        cases.append(("call-discord", discord))
+        let crowd = demo(); crowd.hovering = true; crowd.activeSlider = .volume
+        crowd.discordCall = Call(app: .discord, title: "Game night", people: (1...14).map { CallPerson(id: "\($0)", name: "Person \($0)", speaking: $0 == 12) })
+        cases.append(("call-crowd", crowd))
+        let faceTime = demo(); faceTime.hovering = true
+        faceTime.faceTimeCall = Call(app: .faceTime, title: "FaceTime", people: [CallPerson(id: "them", name: "Them", speaking: true), CallPerson(id: "you", name: "You")])
+        cases.append(("call-facetime", faceTime))
+        people[1].speaking = true
+        let talking = demo(); talking.discordCall = Call(app: .discord, title: "Lounge", people: people)
+        cases.append(("wings-call", talking))
+        let quiet = demo(); quiet.discordCall = Call(app: .discord, title: "Lounge", people: [CallPerson(id: "a", name: "Alex")], lastSpeaker: "a")
+        cases.append(("wings-call-quiet", quiet))
+
         for (name, store) in cases {
             for (schemeName, scheme) in [("dark", ColorScheme.dark)] {
                 let size = store.surfaceSize

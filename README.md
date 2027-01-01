@@ -44,6 +44,24 @@ in `~/.notch/config.json` and restart Notch.
 
 The first install keeps the original settings at `~/.claude/settings.json.before-notch`.
 
+## Calls
+
+During a Discord or FaceTime call, the left side of the notch shows who's talking, and the open panel lists
+everyone with a green ring around whoever is speaking.
+
+**Discord** shares this only with apps you register yourself, so it needs a free application ID:
+
+1. Create an application on the [Discord developer page](https://discord.com/developers/applications).
+2. Under **OAuth2**, turn on **Public Client**, add the redirect `http://127.0.0.1`, and save.
+3. Copy the **Application ID** from **General Information**.
+4. In the notch's gear menu, choose **Connect Discord…**, paste it, and approve the request in Discord.
+
+The sign-in is kept in the Keychain. Notch never needs your password, a bot token or the client secret.
+
+**FaceTime** has no way to ask who is on a call, so Notch goes by sound: the call's audio is "Them" and your
+mic is "You". A group call can't be split into people, and you still light up if you talk while muted.
+Loudness is all it reads, and nothing is recorded. macOS asks for the microphone on the first call.
+
 ## The panel that opened from the wrong place
 
 While using an early build, I noticed the panel sometimes grew from a point in the middle of nowhere instead of out of

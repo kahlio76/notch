@@ -19,6 +19,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             bridge,
             MusicService(store: store),
             AudioTap(store: store),
+            FaceTimeService(store: store),
+            DiscordService(store: store),
             GrokService(store: store),
             CodexService(store: store),
             UsageService(store: store),

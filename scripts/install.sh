@@ -25,7 +25,8 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>LSMinimumSystemVersion</key><string>14.0</string>
   <key>LSUIElement</key><true/>
   <key>NSAppleEventsUsageDescription</key><string>Notch reads and controls Spotify, and switches the Mac between dark and light.</string>
-  <key>NSAudioCaptureUsageDescription</key><string>Notch listens to Spotify's output to animate the equalizer. Nothing is recorded.</string>
+  <key>NSAudioCaptureUsageDescription</key><string>Notch hears other apps to animate the equalizer, show who's talking on FaceTime, and turn single apps down. Nothing is recorded.</string>
+  <key>NSMicrophoneUsageDescription</key><string>During a FaceTime call, Notch checks how loud your mic is to show when you're talking. Nothing is recorded.</string>
 </dict></plist>
 PLIST
 # A real identity keeps macOS's Automation approvals across rebuilds.

@@ -104,6 +104,7 @@ final class NotchStore: ObservableObject {
     static let panelWidth: CGFloat = 620
     /// The music card and the agents card (three rows: Claude Code, Codex, Grok Bot).
     static let cardsHeight: CGFloat = 138
+    static let callRowHeight: CGFloat = 54
     /// Width of each side of the compact notch.
     static let wingWidth: CGFloat = 42
 
@@ -130,6 +131,10 @@ final class NotchStore: ObservableObject {
     @Published var spotifyRunning = false
     @Published var lyrics: [LyricLine] = []
     var positionAnchor: (position: Double, at: Date) = (0, Date())
+
+    @Published var discordCall: Call?
+    @Published var faceTimeCall: Call?
+    var call: Call? { discordCall ?? faceTimeCall }
 
     @Published var weather: WeatherNow?
     @Published var grok = GrokStatus()
@@ -196,7 +201,7 @@ final class NotchStore: ObservableObject {
         if limit != nil { return .limit }
         if done != nil { return .done }
         if peek != nil { return .peek }
-        if !workingAgents.isEmpty || (track != nil && isPlaying) { return .wings }
+        if call != nil || !workingAgents.isEmpty || (track != nil && isPlaying) { return .wings }
         return .idle
     }
 
@@ -209,7 +214,8 @@ final class NotchStore: ObservableObject {
         case .widgets:
             let slider: CGFloat = activeSlider == nil ? 0 : 32
             let lyricsArea: CGFloat = track == nil ? 0 : 50
-            return CGSize(width: Self.panelWidth, height: notchHeight + 8 + Self.cardsHeight + slider + lyricsArea + 14)
+            let callRow: CGFloat = call == nil ? 0 : Self.callRowHeight + 8
+            return CGSize(width: Self.panelWidth, height: notchHeight + 8 + callRow + Self.cardsHeight + slider + lyricsArea + 14)
         case .request:
             guard let question = currentQuestion else { return CGSize(width: Self.panelWidth, height: notchHeight + 118) }
             let rows = CGFloat((question.options.count + 1) / 2)

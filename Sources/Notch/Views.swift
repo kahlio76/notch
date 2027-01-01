@@ -108,7 +108,9 @@ struct WingsView: View {
     var body: some View {
         HStack(spacing: 0) {
             Group {
-                if store.track != nil, store.isPlaying {
+                if let call = store.call {
+                    CallBadge(call: call)
+                } else if store.track != nil, store.isPlaying {
                     ArtworkView(image: store.artwork, corner: 5).frame(width: 22, height: 22)
                 }
             }
@@ -259,6 +261,11 @@ struct SettingsMenu: View {
                 }
             ))
             Button("Edit Settings File…") { NSWorkspace.shared.open(URL(fileURLWithPath: Config.path)) }
+            if DiscordService.shared?.connected == true {
+                Button("Disconnect Discord") { DiscordService.shared?.disconnect() }
+            } else {
+                Button("Connect Discord…") { DiscordService.shared?.connectFromMenu() }
+            }
             Divider()
             Button("Quit Notch") { NSApp.terminate(nil) }
         } label: {
@@ -295,6 +302,9 @@ struct WidgetsView: View {
         VStack(spacing: 0) {
             if let slider = store.activeSlider {
                 SliderRow(store: store, kind: slider).frame(height: 32)
+            }
+            if let call = store.call {
+                CallRow(call: call).frame(height: NotchStore.callRowHeight).padding(.top, 8)
             }
             HStack(spacing: 8) {
                 MusicCard(store: store)
