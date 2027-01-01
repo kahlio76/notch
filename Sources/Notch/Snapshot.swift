@@ -71,6 +71,8 @@ enum Snapshot {
         cases.append(("limit-back", back))
         let peek = demo(); peek.peek = Peek(symbol: "bolt.fill", icon: nil, title: "Charging", detail: "82%")
         cases.append(("peek", peek))
+        let joined = demo(); joined.peek = Peek(person: CallPerson(id: "Alex", name: "Alex"), title: "Alex", detail: "joined")
+        cases.append(("peek-joined", joined))
         let wings = demo(); wings.sessions["s"] = ClaudeSession(project: "x", startedAt: Date())
         cases.append(("wings", wings))
         let solo = demo(); solo.codex = CodexStatus(running: true, working: false, line: "Idle")

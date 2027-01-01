@@ -17,6 +17,11 @@ final class DiscordService {
     private var userAsked = false
     private var refreshed = false
     private var retry: DispatchWorkItem?
+    /// People who just left, held briefly in case it was only a dropped connection.
+    private var leaving: [String: DispatchWorkItem] = [:]
+    private static let rejoinGrace: TimeInterval = 4
+    /// People come and go all the time in a big public channel, so don't announce them there.
+    private static let crowd = 10
 
     private static let idKey = "discordClientID"
     private static let redirect = "http://127.0.0.1"
@@ -90,6 +95,7 @@ final class DiscordService {
         connection?.stateUpdateHandler = nil
         connection?.cancel()
         connection = nil
+        forgetLeaving()
         if store.discordCall != nil { store.discordCall = nil }
     }
 
@@ -148,6 +154,7 @@ final class DiscordService {
         switch opcode {
         case 1:
             for action in session.receive(body) { perform(action) }
+            if session.call == nil { forgetLeaving() }
             if store.discordCall != session.call, connection != nil { store.discordCall = session.call }
         case 2: lost(body["message"] as? String ?? "Discord refused the connection.")
         case 3: write(4, body)
@@ -177,7 +184,30 @@ final class DiscordService {
             requestToken(["grant_type": "refresh_token", "refresh_token": refresh])
         case .authorizationFailed(let reason):
             fail(reason)
+        case .joined(let person):
+            if let work = leaving.removeValue(forKey: person.id) { return work.cancel() }
+            announce(person, "joined")
+        case .left(let person):
+            leaving[person.id]?.cancel()
+            let work = DispatchWorkItem { [weak self] in
+                self?.leaving[person.id] = nil
+                self?.announce(person, "left")
+            }
+            leaving[person.id] = work
+            DispatchQueue.main.asyncAfter(deadline: .now() + Self.rejoinGrace, execute: work)
         }
+    }
+
+    private func announce(_ person: CallPerson, _ what: String) {
+        guard let call = session.call, call.people.count <= Self.crowd else { return }
+        // Just the picture: no speaking ring or muted fade.
+        store.show(peek: Peek(person: CallPerson(id: person.id, name: person.name, avatar: person.avatar),
+                              title: person.name, detail: what))
+    }
+
+    private func forgetLeaving() {
+        leaving.values.forEach { $0.cancel() }
+        leaving = [:]
     }
 
     // MARK: Sign-in

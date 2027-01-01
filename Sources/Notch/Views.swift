@@ -147,7 +147,9 @@ struct PeekView: View {
 
     var body: some View {
         HStack(spacing: 7) {
-            if let icon = peek.icon {
+            if let person = peek.person {
+                AvatarView(person: person, size: 18)
+            } else if let icon = peek.icon {
                 Image(nsImage: icon).resizable().frame(width: 18, height: 18)
             } else if let symbol = peek.symbol {
                 Image(systemName: symbol).font(.system(size: 12, weight: .semibold)).foregroundStyle(.white)

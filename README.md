@@ -48,7 +48,8 @@ The first install keeps the original settings at `~/.claude/settings.json.before
 ## Calls
 
 During a Discord or FaceTime call, the left side of the notch shows who's talking, and the open panel lists
-everyone with a green ring around whoever is speaking.
+everyone with a green ring around whoever is speaking. When someone joins or leaves your Discord call, the notch
+peeks with their picture, except in channels of more than 10 people or when they drop out and come right back.
 
 **Discord** shares this only with apps you register yourself, so it needs a free application ID:
 

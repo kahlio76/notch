@@ -33,6 +33,9 @@ public struct DiscordSession {
         case exchange(code: String)
         case tokenRejected
         case authorizationFailed(String)
+        /// Someone else came into or left the call you're in.
+        case joined(CallPerson)
+        case left(CallPerson)
     }
 
     public static let scopes = ["rpc", "rpc.voice.read", "identify"]
@@ -40,6 +43,7 @@ public struct DiscordSession {
     public private(set) var call: Call?
     private var token: String?
     private var channelID: String?
+    private var myID: String?
     private var nonce = 0
 
     public init(token: String?) { self.token = token }
@@ -63,6 +67,7 @@ public struct DiscordSession {
             return [.authorizationFailed(data?["message"] as? String ?? "Discord didn't approve the connection")]
         case "AUTHENTICATE":
             if event == "ERROR" { return [.tokenRejected] }
+            myID = (data?["user"] as? [String: Any])?["id"] as? String
             return [.send(command("SUBSCRIBE", [:], event: "VOICE_CHANNEL_SELECT")),
                     .send(command("GET_SELECTED_VOICE_CHANNEL", [:]))]
         case "GET_SELECTED_VOICE_CHANNEL":
@@ -90,9 +95,12 @@ public struct DiscordSession {
                 call?.people[index] = person
             } else {
                 call?.people.append(person)
+                return person.id == myID ? [] : [.joined(person)]
             }
         case "VOICE_STATE_DELETE":
-            if let id = Self.person(data)?.id { call?.people.removeAll { $0.id == id } }
+            guard let id = Self.person(data)?.id, let index = call?.people.firstIndex(where: { $0.id == id }),
+                  let person = call?.people.remove(at: index) else { return [] }
+            return id == myID ? [] : [.left(person)]
         case "SPEAKING_START", "SPEAKING_STOP":
             if let id = data["user_id"] as? String { call?.set(speaking: event == "SPEAKING_START", id: id) }
         default:

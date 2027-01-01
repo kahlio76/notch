@@ -76,6 +76,31 @@ final class CallTests: XCTestCase {
         XCTAssertNil(session.call)
     }
 
+    func testAnnouncesOthersButNotYou() {
+        func names(_ actions: [DiscordSession.Action]) -> [String] {
+            actions.compactMap {
+                switch $0 {
+                case .joined(let person): return "+" + person.name
+                case .left(let person): return "-" + person.name
+                default: return nil
+                }
+            }
+        }
+        func state(_ event: String, _ id: String, _ name: String) -> [String: Any] {
+            json(#"{"cmd":"DISPATCH","evt":"VOICE_STATE_\#(event)","data":{"nick":"\#(name)","user":{"id":"\#(id)","username":"x"}}}"#)
+        }
+        var session = DiscordSession(token: "t")
+        _ = session.receive(json(#"{"cmd":"AUTHENTICATE","data":{"user":{"id":"1"}}}"#))
+        // People already there when you join aren't news.
+        XCTAssertEqual(names(session.receive(json(channel))), [])
+        XCTAssertEqual(names(session.receive(state("CREATE", "3", "Jo"))), ["+Jo"])
+        XCTAssertEqual(names(session.receive(state("UPDATE", "3", "Jo"))), [])
+        XCTAssertEqual(names(session.receive(state("DELETE", "3", "Jo"))), ["-Jo"])
+        XCTAssertEqual(names(session.receive(state("DELETE", "3", "Jo"))), [])
+        XCTAssertEqual(names(session.receive(state("DELETE", "1", "Me"))), [])
+        XCTAssertEqual(names(session.receive(state("CREATE", "1", "Me"))), [])
+    }
+
     func testSpeechGateBridgesShortGaps() {
         var gate = SpeechGate(hold: 0.4)
         XCTAssertFalse(gate.update(decibels: -60, threshold: -40, at: 0))

@@ -27,6 +27,8 @@ struct WeatherNow: Equatable {
 struct Peek: Equatable {
     var symbol: String?
     var icon: NSImage?
+    /// Shows this person's picture instead of an icon.
+    var person: CallPerson?
     var title: String
     var detail: String
 }
