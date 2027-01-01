@@ -150,6 +150,7 @@ final class NotchWindowController {
                 let work = DispatchWorkItem { [weak self] in
                     self?.store.hovering = false
                     self?.store.activeSlider = nil
+                    self?.store.showMixer = false
                     self?.leaveWork = nil
                 }
                 leaveWork = work

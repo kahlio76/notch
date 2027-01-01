@@ -135,6 +135,8 @@ final class NotchStore: ObservableObject {
     @Published var discordCall: Call?
     @Published var faceTimeCall: Call?
     var call: Call? { discordCall ?? faceTimeCall }
+    /// The volume mixer is showing in place of the music and agents cards.
+    @Published var showMixer = false
 
     @Published var weather: WeatherNow?
     @Published var grok = GrokStatus()
@@ -189,6 +191,7 @@ final class NotchStore: ObservableObject {
         hovering = false
         nudged = false
         activeSlider = nil
+        showMixer = false
     }
     var position: Double {
         positionAnchor.position + (isPlaying ? Date().timeIntervalSince(positionAnchor.at) : 0)

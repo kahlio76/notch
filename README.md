@@ -62,6 +62,13 @@ The sign-in is kept in the Keychain. Notch never needs your password, a bot toke
 mic is "You". A group call can't be split into people, and you still light up if you talk while muted.
 Loudness is all it reads, and nothing is recorded. macOS asks for the microphone on the first call.
 
+## Volume mixer
+
+The sliders button in the panel sets the volume of each app that has played sound. macOS has no per-app volume,
+so a turned-down app is tapped, silenced and played back quieter through Notch. Apps at 100% aren't touched,
+and everything returns to normal if Notch quits. FaceTime is left out, because replaying a call would get in
+the way of its echo cancelling.
+
 ## The panel that opened from the wrong place
 
 While using an early build, I noticed the panel sometimes grew from a point in the middle of nowhere instead of out of

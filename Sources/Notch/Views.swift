@@ -207,6 +207,10 @@ struct TopRow: View {
                         store.activeSlider = store.activeSlider == .brightness ? nil : .brightness
                     }
                 }
+                IconButton(symbol: "slider.vertical.3", color: store.showMixer ? matte.primary : matte.secondary, help: "Volume of each app") {
+                    Mixer.shared.refresh()
+                    store.showMixer.toggle()
+                }
                 IconButton(symbol: "circle.lefthalf.filled", color: matte.secondary, help: "Switch the Mac between dark and light") {
                     SystemControls.toggleDarkMode()
                 }
@@ -306,9 +310,15 @@ struct WidgetsView: View {
             if let call = store.call {
                 CallRow(call: call).frame(height: NotchStore.callRowHeight).padding(.top, 8)
             }
-            HStack(spacing: 8) {
-                MusicCard(store: store)
-                AgentsCard(store: store)
+            Group {
+                if store.showMixer {
+                    MixerCard()
+                } else {
+                    HStack(spacing: 8) {
+                        MusicCard(store: store)
+                        AgentsCard(store: store)
+                    }
+                }
             }
             .frame(height: NotchStore.cardsHeight)
             .padding(.top, 8)
